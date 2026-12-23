@@ -27,6 +27,8 @@ function normalizeDB(db) {
   db.categories.forEach(c => {
     if (c.parent_id === undefined) c.parent_id = null;
     if (c.seller_id === undefined) c.seller_id = db.admins[0] ? db.admins[0].id : 1;
+    if (c.cover === undefined) c.cover = '';
+    if (!c.color) c.color = '#6366f1';
   });
   db.images.forEach(i => {
     if (i.seller_id === undefined) i.seller_id = db.admins[0] ? db.admins[0].id : 1;
@@ -41,8 +43,7 @@ function loadDB() {
     return initial;
   }
   try {
-    const db = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
-    return normalizeDB(db);
+    return normalizeDB(JSON.parse(fs.readFileSync(DB_PATH, 'utf8')));
   } catch (e) {
     return normalizeDB({ admins: [], categories: [], images: [] });
   }
@@ -183,7 +184,7 @@ app.put('/api/admin/profile', requireAdmin, async (req, res) => {
   res.json({ ok: true, user: { id: admin.id, username: admin.username, avatar: admin.avatar || '' } });
 });
 
-// ---- 卖家分类（支持大分类/小分类）----
+// ---- 卖家分类 ----
 app.get('/api/admin/categories', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -200,7 +201,7 @@ app.get('/api/admin/categories', requireAdmin, (req, res) => {
 });
 
 app.post('/api/admin/categories', requireAdmin, (req, res) => {
-  const { name, description, color, parentId } = req.body;
+  const { name, description, color, parentId, cover } = req.body;
   if (!name || !String(name).trim()) return res.status(400).json({ error: '分类名不能为空' });
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -209,6 +210,7 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
     const parent = db.categories.find(c => c.id === pid && c.seller_id === sellerId);
     if (!parent) return res.status(404).json({ error: '大分类不存在' });
   }
+  const safeCover = (!pid && typeof cover === 'string' && cover.length <= 2000000) ? cover : '';
   const cat = {
     id: db.categories.length ? Math.max(...db.categories.map(c => c.id)) + 1 : 1,
     seller_id: sellerId,
@@ -216,6 +218,7 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
     name: String(name).trim(),
     description: description ? String(description).trim() : '',
     color: color || '#6366f1',
+    cover: safeCover,
     created_at: new Date().toISOString()
   };
   db.categories.push(cat);
@@ -228,10 +231,11 @@ app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
   const sellerId = req.session.adminId;
   const cat = db.categories.find(c => c.id === Number(req.params.id) && c.seller_id === sellerId);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
-  const { name, description, color } = req.body;
+  const { name, description, color, cover } = req.body;
   if (name !== undefined) cat.name = String(name).trim();
   if (description !== undefined) cat.description = String(description).trim();
   if (color !== undefined) cat.color = color;
+  if (cover !== undefined && typeof cover === 'string' && cover.length <= 2000000) cat.cover = cover;
   saveDB(db);
   res.json(cat);
 });
@@ -244,7 +248,6 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   if (!target) return res.status(404).json({ error: '分类不存在' });
 
   const idsToDelete = getChildIds(db, id, sellerId);
-
   db.images.filter(i => idsToDelete.has(i.category_id) && i.seller_id === sellerId).forEach(img => {
     const p = path.join(UPLOAD_DIR, img.file_key);
     if (fs.existsSync(p)) fs.unlinkSync(p);
@@ -262,9 +265,10 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
   const catId = Number(categoryId);
   const sellerId = req.session.adminId;
   const db = loadDB();
-  if (!db.categories.find(c => c.id === catId && c.seller_id === sellerId)) {
-    return res.status(404).json({ error: '分类不存在' });
-  }
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
+
   const existing = db.images.filter(i => i.category_id === catId);
   let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
   let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
@@ -360,6 +364,7 @@ app.get('/api/categories', (req, res) => {
       id: c.id,
       name: c.name,
       description: c.description || '',
+      cover: c.cover || '',
       color: c.color || '#6366f1',
       subCount,
       imageCount
@@ -395,7 +400,6 @@ app.post('/api/download', async (req, res) => {
   res.download(filePath, `图片-${number}${ext}`);
 });
 
-// ---- 页面 ----
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
