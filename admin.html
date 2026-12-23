@@ -3,113 +3,198 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>管理后台</title>
+<title>卖家后台</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#f3f4f6;color:#1f2937;min-height:100vh}
-.wrap{max-width:1000px;margin:0 auto;padding:24px 16px}
-.login{max-width:360px;margin:80px auto;background:#fff;border-radius:16px;padding:28px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
-.login h1{font-size:22px;margin-bottom:18px;text-align:center}
-.field{margin-bottom:14px}
+.wrap{max-width:1000px;margin:0 auto;padding:20px 14px 40px}
+.auth{max-width:380px;margin:50px auto;background:#fff;border-radius:16px;padding:26px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.auth h1{font-size:22px;margin-bottom:16px;text-align:center}
+.tabs{display:flex;background:#f3f4f6;border-radius:10px;padding:4px;margin-bottom:16px}
+.tabs button{flex:1;padding:9px;border:none;background:transparent;border-radius:8px;font-size:14px;cursor:pointer;color:#6b7280}
+.tabs button.active{background:#fff;color:#111827;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+.field{margin-bottom:12px}
 .field label{display:block;font-size:13px;color:#4b5563;margin-bottom:6px}
 .field input,.field textarea,.field select{width:100%;padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;outline:none}
-.field input:focus,.field textarea:focus{border-color:#6366f1}
+.field input:focus{border-color:#6366f1}
 .btn{padding:10px 16px;border:none;border-radius:10px;background:#6366f1;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
 .btn:hover{background:#4f46e5}
 .btn.gray{background:#e5e7eb;color:#374151}
 .btn.danger{background:#ef4444}
 .btn.small{padding:6px 10px;font-size:13px}
-.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
-.topbar h1{font-size:22px}
-.panel{background:#fff;border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 4px 14px rgba(0,0,0,.05)}
-.panel h2{font-size:16px;margin-bottom:14px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px;background:#fff;padding:12px 16px;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.05)}
+.user-box{display:flex;align-items:center;gap:10px}
+.avatar{width:40px;height:40px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;overflow:hidden;font-weight:700;color:#4b5563;flex-shrink:0}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.panel{background:#fff;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 4px 14px rgba(0,0,0,.05)}
+.panel h2{font-size:16px;margin-bottom:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.row input,.row select{flex:1;min-width:140px}
+.row input,.row select{flex:1;min-width:130px}
 .table-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:8px;border-bottom:1px solid #f0f0f0;text-align:left;vertical-align:middle}
 th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
 .msg{font-size:13px;margin-top:8px;min-height:18px}
 .msg.ok{color:#059669}.msg.err{color:#dc2626}
-.cat-item{display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid #eee;border-radius:10px;margin-bottom:8px;cursor:pointer;transition:.2s}
-.cat-item:hover{border-color:#6366f1;background:#fafaff}
-.cat-item.active{border-color:#6366f1;background:#eef2ff}
-.cat-item .name{font-weight:600}
-.cat-item .sub{font-size:12px;color:#6b7280}
-.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid #eee;border-radius:12px;margin-bottom:8px;cursor:pointer;transition:.2s}
+.item:hover{border-color:#6366f1;background:#fafaff}
+.item.active{border-color:#6366f1;background:#eef2ff}
+.item .left{display:flex;align-items:center;gap:10px;min-width:0}
+.color-dot{width:16px;height:16px;border-radius:5px;flex-shrink:0}
+.item .name{font-weight:600;word-break:break-all}
+.item .sub{font-size:12px;color:#6b7280}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
 .modal.show{display:flex}
-.modal-box{background:#fff;border-radius:16px;padding:24px;width:100%;max-width:440px}
+.modal-box{background:#fff;border-radius:16px;padding:22px;width:100%;max-width:440px;max-height:90vh;overflow:auto}
 .pwd-input{width:120px;padding:5px 7px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px}
+.sub-title{font-size:14px;color:#6b7280;margin:14px 0 8px;display:flex;justify-content:space-between;align-items:center}
 </style>
 </head>
 <body>
-<div id="loginView" class="login">
-  <h1>管理后台登录</h1>
-  <div class="field"><label>账号</label><input id="username" type="text"></div>
-  <div class="field"><label>密码</label><input id="password" type="password"></div>
-  <button class="btn" style="width:100%" id="loginBtn">登录</button>
-  <div class="msg" id="loginMsg"></div>
+
+<div id="authView" class="auth">
+  <h1>卖家后台</h1>
+  <div class="tabs">
+    <button id="tabLogin" class="active">登录</button>
+    <button id="tabRegister">注册卖家</button>
+  </div>
+
+  <div id="loginForm">
+    <div class="field"><label>用户名</label><input id="loginUser" type="text"></div>
+    <div class="field"><label>密码</label><input id="loginPwd" type="password"></div>
+    <button class="btn" style="width:100%" id="loginBtn">登录</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+
+  <div id="registerForm" style="display:none">
+    <div class="field"><label>用户名（至少 2 个字符）</label><input id="regUser" type="text"></div>
+    <div class="field"><label>密码（至少 4 位）</label><input id="regPwd" type="password"></div>
+    <div class="field"><label>确认密码</label><input id="regPwd2" type="password"></div>
+    <button class="btn" style="width:100%" id="registerBtn">注册并登录</button>
+    <div class="msg" id="regMsg"></div>
+  </div>
 </div>
 
 <div id="mainView" style="display:none">
   <div class="wrap">
     <div class="topbar">
-      <h1>管理后台</h1>
-      <div><button class="btn gray small" id="logoutBtn">退出登录</button></div>
+      <div class="user-box">
+        <div class="avatar" id="topAvatar"></div>
+        <div>
+          <div style="font-weight:700" id="topUsername"></div>
+          <div style="font-size:12px;color:#6b7280">卖家后台</div>
+        </div>
+      </div>
+      <div class="row" style="flex:0 0 auto">
+        <button class="btn gray small" id="profileBtn">个人设置</button>
+        <button class="btn gray small" id="logoutBtn">退出</button>
+      </div>
     </div>
 
+    <!-- 大分类 -->
     <div class="panel">
-      <h2>新建分类</h2>
+      <h2>① 新建大分类（如：垫图、漫截）</h2>
       <div class="row">
-        <input id="catName" placeholder="分类名，例如 12月23日第一批">
-        <input id="catDesc" placeholder="描述（可选）">
-        <input id="catColor" type="color" value="#6366f1" style="width:60px;padding:2px">
-        <button class="btn" id="createCatBtn">新建</button>
+        <input id="parentName" placeholder="大分类名，例如：垫图">
+        <input id="parentDesc" placeholder="描述（可选）">
+        <input id="parentColor" type="color" value="#6366f1" style="width:56px;padding:2px">
+        <button class="btn" id="createParentBtn">新建大分类</button>
       </div>
-      <div class="msg" id="catMsg"></div>
+      <div class="msg" id="parentMsg"></div>
+
+      <div class="sub-title">
+        <span>我的大分类</span>
+        <input id="parentSearch" placeholder="搜索大分类..." style="max-width:200px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px">
+      </div>
+      <div id="parentList"></div>
     </div>
 
-    <div class="panel">
-      <h2>我的分类</h2>
-      <div class="field" style="margin-bottom:12px">
-        <input id="catSearch" type="text" placeholder="搜索分类名或描述...">
-      </div>
-      <div id="catList"></div>
-    </div>
-
-    <div class="panel" id="imgPanel" style="display:none">
-      <h2 id="imgPanelTitle">图片管理</h2>
+    <!-- 选中的大分类下面：小分类 + 图片 -->
+    <div class="panel" id="subPanel" style="display:none">
+      <h2 id="subPanelTitle">② 小分类与图片</h2>
 
       <div class="row" style="margin-bottom:10px">
-        <input type="file" id="fileInput" multiple accept="image/*" style="flex:1">
-        <button class="btn gray small" id="randomPwdBtn" style="display:none">全部重新随机</button>
+        <input id="subName" placeholder="小分类名，例如：3号 / 12月23日">
+        <input id="subDesc" placeholder="描述（可选）">
+        <input id="subColor" type="color" value="#0ea5e9" style="width:56px;padding:2px">
+        <button class="btn" id="createSubBtn">新建小分类</button>
       </div>
+      <div class="msg" id="subMsg"></div>
 
-      <div class="table-wrap">
-        <table id="pendingTable" style="display:none;margin-bottom:10px">
-          <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码（可改）</th></tr></thead>
-          <tbody id="pendingTbody"></tbody>
-        </table>
+      <div class="sub-title">
+        <span>小分类列表</span>
+        <input id="subSearch" placeholder="搜索小分类..." style="max-width:200px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px">
       </div>
+      <div id="subList"></div>
 
-      <button class="btn" id="uploadBtn" style="display:none">上传并自动编号</button>
-      <div class="msg" id="uploadMsg"></div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid #eee">
+        <h2 id="imgTitle" style="margin-bottom:10px">图片管理</h2>
 
-      <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
+        <div class="row" style="margin-bottom:10px">
+          <input type="file" id="fileInput" multiple accept="image/*" style="flex:1">
+          <button class="btn gray small" id="randomPwdBtn" style="display:none">全部重新随机</button>
+        </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>编号</th><th>文件名</th><th>密码</th><th>状态</th><th>操作</th></tr></thead>
-          <tbody id="imgTbody"></tbody>
-        </table>
+        <div class="table-wrap">
+          <table id="pendingTable" style="display:none;margin-bottom:10px">
+            <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码（可改）</th></tr></thead>
+            <tbody id="pendingTbody"></tbody>
+          </table>
+        </div>
+
+        <button class="btn" id="uploadBtn" style="display:none">上传并自动编号</button>
+        <div class="msg" id="uploadMsg"></div>
+
+        <div class="table-wrap" style="margin-top:12px">
+          <table>
+            <thead><tr><th>编号</th><th>文件名</th><th>密码</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="imgTbody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
 </div>
 
+<!-- 个人设置弹窗 -->
+<div class="modal" id="profileModal">
+  <div class="modal-box">
+    <h2 style="margin-bottom:14px">个人设置</h2>
+
+    <div class="field">
+      <label>头像</label>
+      <div class="row">
+        <div class="avatar" id="profileAvatar" style="width:64px;height:64px;font-size:22px"></div>
+        <input type="file" id="avatarInput" accept="image/*" style="flex:1">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>用户名</label>
+      <input id="profileUsername" type="text">
+    </div>
+
+    <div class="field">
+      <label>原密码（改密码时必填）</label>
+      <input id="profileCurPwd" type="password">
+    </div>
+    <div class="field">
+      <label>新密码（不改留空）</label>
+      <input id="profileNewPwd" type="password">
+    </div>
+
+    <div class="row">
+      <button class="btn" id="saveProfileBtn">保存设置</button>
+      <button class="btn gray" id="closeProfileBtn">取消</button>
+    </div>
+    <div class="msg" id="profileMsg"></div>
+  </div>
+</div>
+
+<!-- 改图密码弹窗 -->
 <div class="modal" id="pwdModal">
   <div class="modal-box">
-    <h2>设置下载密码</h2>
+    <h2 style="margin-bottom:14px">修改这张图的下载密码</h2>
     <div class="field"><label>新密码</label><input id="newPwd" type="text"></div>
     <div class="row">
       <button class="btn" id="savePwdBtn">保存</button>
@@ -120,11 +205,15 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
 
 <script>
 const $ = id => document.getElementById(id);
-let currentCatId = null;
-let currentCatName = '';
-let currentImgId = null;
+let me = null;
+let allCats = [];
+let currentParentId = null;
+let currentParentName = '';
+let currentTargetId = null;
+let currentTargetName = '';
 let pendingFiles = [];
-let allCategories = [];
+let currentImgId = null;
+let avatarData = '';
 
 async function api(url, opts = {}) {
   const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -144,6 +233,14 @@ function randomPwd() {
   return s;
 }
 
+function setAvatar(el, avatar, username) {
+  if (avatar) {
+    el.innerHTML = `<img src="${avatar}" alt="">`;
+  } else {
+    el.textContent = (username || '?').slice(0, 1).toUpperCase();
+  }
+}
+
 function copyText(text, btn) {
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(text).then(() => {
@@ -159,10 +256,7 @@ function copyText(text, btn) {
 function fallbackCopy(text, btn) {
   const ta = document.createElement('textarea');
   ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.top = '0';
-  ta.style.left = '0';
-  ta.style.opacity = '0';
+  ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
   document.body.appendChild(ta);
   ta.focus(); ta.select();
   let ok = false;
@@ -171,33 +265,94 @@ function fallbackCopy(text, btn) {
   const old = btn.textContent;
   btn.textContent = ok ? '已复制' : '复制失败';
   setTimeout(() => btn.textContent = old, 1500);
-  if (!ok) prompt('自动复制失败，请长按下面文字手动复制：', text);
+  if (!ok) prompt('自动复制失败，请长按文字手动复制：', text);
 }
+
+function compressImage(file, maxSize = 200) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > h) { if (w > maxSize) { h = Math.round(h * maxSize / w); w = maxSize; } }
+        else { if (h > maxSize) { w = Math.round(w * maxSize / h); h = maxSize; } }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// ---- 登录/注册切换 ----
+$('tabLogin').onclick = () => {
+  $('tabLogin').classList.add('active'); $('tabRegister').classList.remove('active');
+  $('loginForm').style.display = 'block'; $('registerForm').style.display = 'none';
+};
+$('tabRegister').onclick = () => {
+  $('tabRegister').classList.add('active'); $('tabLogin').classList.remove('active');
+  $('registerForm').style.display = 'block'; $('loginForm').style.display = 'none';
+};
 
 $('loginBtn').onclick = async () => {
   try {
-    await api('/api/admin/login', {
+    const d = await api('/api/admin/login', {
       method: 'POST',
-      body: JSON.stringify({ username: $('username').value, password: $('password').value })
+      body: JSON.stringify({ username: $('loginUser').value, password: $('loginPwd').value })
     });
-    showMain();
+    me = d.user;
+    enterMain();
   } catch (e) {
     $('loginMsg').textContent = e.message;
     $('loginMsg').className = 'msg err';
   }
 };
 
+$('registerBtn').onclick = async () => {
+  if ($('regPwd').value !== $('regPwd2').value) {
+    $('regMsg').textContent = '两次密码不一致';
+    $('regMsg').className = 'msg err';
+    return;
+  }
+  try {
+    const d = await api('/api/admin/register', {
+      method: 'POST',
+      body: JSON.stringify({ username: $('regUser').value, password: $('regPwd').value })
+    });
+    me = d.user;
+    enterMain();
+  } catch (e) {
+    $('regMsg').textContent = e.message;
+    $('regMsg').className = 'msg err';
+  }
+};
+
 async function checkLogin() {
   const r = await fetch('/api/admin/me');
   const d = await r.json();
-  if (d.loggedIn) showMain();
-  else { $('loginView').style.display = 'block'; $('mainView').style.display = 'none'; }
+  if (d.loggedIn) {
+    me = d.user;
+    enterMain();
+  } else {
+    $('authView').style.display = 'block';
+    $('mainView').style.display = 'none';
+  }
 }
 
-function showMain() {
-  $('loginView').style.display = 'none';
+function enterMain() {
+  $('authView').style.display = 'none';
   $('mainView').style.display = 'block';
+  refreshTopBar();
   loadCategories();
+}
+
+function refreshTopBar() {
+  setAvatar($('topAvatar'), me.avatar, me.username);
+  $('topUsername').textContent = me.username;
 }
 
 $('logoutBtn').onclick = async () => {
@@ -205,58 +360,110 @@ $('logoutBtn').onclick = async () => {
   location.reload();
 };
 
+// ---- 个人设置 ----
+$('profileBtn').onclick = () => {
+  avatarData = me.avatar || '';
+  setAvatar($('profileAvatar'), avatarData, me.username);
+  $('profileUsername').value = me.username;
+  $('profileCurPwd').value = '';
+  $('profileNewPwd').value = '';
+  $('profileMsg').textContent = '';
+  $('profileModal').classList.add('show');
+};
+$('closeProfileBtn').onclick = () => $('profileModal').classList.remove('show');
+
+$('avatarInput').onchange = async () => {
+  const f = $('avatarInput').files[0];
+  if (!f) return;
+  avatarData = await compressImage(f, 200);
+  setAvatar($('profileAvatar'), avatarData, $('profileUsername').value || me.username);
+};
+
+$('saveProfileBtn').onclick = async () => {
+  try {
+    const payload = {
+      username: $('profileUsername').value.trim(),
+      avatar: avatarData
+    };
+    if ($('profileNewPwd').value) {
+      payload.currentPassword = $('profileCurPwd').value;
+      payload.newPassword = $('profileNewPwd').value;
+    }
+    const d = await api('/api/admin/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    me = d.user;
+    refreshTopBar();
+    $('profileMsg').textContent = '已保存';
+    $('profileMsg').className = 'msg ok';
+    setTimeout(() => $('profileModal').classList.remove('show'), 800);
+  } catch (e) {
+    $('profileMsg').textContent = e.message;
+    $('profileMsg').className = 'msg err';
+  }
+};
+
+// ---- 分类 ----
 async function loadCategories() {
-  allCategories = await api('/api/admin/categories');
-  renderCategories();
+  allCats = await api('/api/admin/categories');
+  renderParents();
+  if (currentParentId) {
+    renderSubs();
+  }
 }
 
-function renderCategories() {
-  const keyword = ($('catSearch').value || '').trim().toLowerCase();
-  const cats = allCategories.filter(c =>
+function renderParents() {
+  const keyword = ($('parentSearch').value || '').trim().toLowerCase();
+  const parents = allCats.filter(c => !c.parent_id);
+  const filtered = parents.filter(c =>
     !keyword ||
     (c.name && c.name.toLowerCase().includes(keyword)) ||
     (c.description && c.description.toLowerCase().includes(keyword))
   );
 
-  $('catList').innerHTML = cats.map(c => `
-    <div class="cat-item ${c.id === currentCatId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
-      <div>
-        <div class="name">${escapeHtml(c.name)}</div>
-        <div class="sub">${c.imageCount} 张图 · ${escapeHtml(c.description || '')}</div>
+  $('parentList').innerHTML = filtered.map(c => `
+    <div class="item ${c.id === currentParentId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
+      <div class="left">
+        <div class="color-dot" style="background:${c.color || '#6366f1'}"></div>
+        <div>
+          <div class="name">${escapeHtml(c.name)}</div>
+          <div class="sub">${c.subCount} 个小分类 · ${c.imageCount} 张图 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div>
+        </div>
       </div>
       <div>
         <button class="btn gray small" data-act="del" data-id="${c.id}">删除</button>
       </div>
     </div>
-  `).join('') || `<div style="color:#6b7280;font-size:14px">${allCategories.length ? '没有找到相关分类' : '还没有分类'}</div>`;
+  `).join('') || `<div style="color:#6b7280;font-size:14px">${parents.length ? '没有找到相关大分类' : '还没有大分类'}</div>`;
 
-  $('catList').querySelectorAll('.cat-item').forEach(el => {
+  $('parentList').querySelectorAll('.item').forEach(el => {
     el.onclick = e => {
       if (e.target.dataset.act === 'del') return;
-      selectCategory(Number(el.dataset.id), el.dataset.name);
+      selectParent(Number(el.dataset.id), el.dataset.name);
     };
   });
-  $('catList').querySelectorAll('[data-act=del]').forEach(btn => {
+  $('parentList').querySelectorAll('[data-act=del]').forEach(btn => {
     btn.onclick = async e => {
       e.stopPropagation();
-      if (!confirm('删除分类会同时删除里面的所有图片，确定吗？')) return;
+      if (!confirm('删除大分类会同时删除里面的小分类和图片，确定吗？')) return;
       await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' });
-      if (currentCatId === Number(btn.dataset.id)) {
-        currentCatId = null;
-        $('imgPanel').style.display = 'none';
+      if (currentParentId === Number(btn.dataset.id)) {
+        currentParentId = null; currentTargetId = null;
+        $('subPanel').style.display = 'none';
       }
       loadCategories();
     };
   });
 }
 
-$('catSearch').addEventListener('input', renderCategories);
+$('parentSearch').addEventListener('input', renderParents);
 
-$('createCatBtn').onclick = async () => {
-  const name = $('catName').value.trim();
+$('createParentBtn').onclick = async () => {
+  const name = $('parentName').value.trim();
   if (!name) {
-    $('catMsg').textContent = '分类名不能为空';
-    $('catMsg').className = 'msg err';
+    $('parentMsg').textContent = '大分类名不能为空';
+    $('parentMsg').className = 'msg err';
     return;
   }
   try {
@@ -264,33 +471,127 @@ $('createCatBtn').onclick = async () => {
       method: 'POST',
       body: JSON.stringify({
         name,
-        description: $('catDesc').value.trim(),
-        color: $('catColor').value
+        description: $('parentDesc').value.trim(),
+        color: $('parentColor').value,
+        parentId: null
       })
     });
-    $('catName').value = '';
-    $('catDesc').value = '';
-    $('catMsg').textContent = '分类已创建';
-    $('catMsg').className = 'msg ok';
+    $('parentName').value = '';
+    $('parentDesc').value = '';
+    $('parentMsg').textContent = '大分类已创建';
+    $('parentMsg').className = 'msg ok';
     loadCategories();
   } catch (e) {
-    $('catMsg').textContent = e.message;
-    $('catMsg').className = 'msg err';
+    $('parentMsg').textContent = e.message;
+    $('parentMsg').className = 'msg err';
   }
 };
 
-function selectCategory(id, name) {
-  currentCatId = id;
-  currentCatName = name;
-  $('imgPanel').style.display = 'block';
-  $('imgPanelTitle').textContent = name + ' · 图片管理';
+function selectParent(id, name) {
+  currentParentId = id;
+  currentParentName = name;
+  currentTargetId = null;
   pendingFiles = [];
   renderPending();
+  $('subPanel').style.display = 'block';
+  $('subPanelTitle').textContent = `② 【${name}】下的小分类与图片`;
+  $('subSearch').value = '';
+  renderParents();
+  renderSubs();
   loadImages();
-  renderCategories();
 }
 
+function renderSubs() {
+  const keyword = ($('subSearch').value || '').trim().toLowerCase();
+  const subs = allCats.filter(c => c.parent_id === currentParentId);
+  const filtered = subs.filter(c =>
+    !keyword ||
+    (c.name && c.name.toLowerCase().includes(keyword)) ||
+    (c.description && c.description.toLowerCase().includes(keyword))
+  );
+
+  $('subList').innerHTML = filtered.map(c => `
+    <div class="item ${c.id === currentTargetId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
+      <div class="left">
+        <div class="color-dot" style="background:${c.color || '#0ea5e9'}"></div>
+        <div>
+          <div class="name">${escapeHtml(c.name)}</div>
+          <div class="sub">${c.imageCount} 张图 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div>
+        </div>
+      </div>
+      <div>
+        <button class="btn gray small" data-act="del" data-id="${c.id}">删除</button>
+      </div>
+    </div>
+  `).join('') || `<div style="color:#6b7280;font-size:14px">${subs.length ? '没有找到相关小分类' : '还没有小分类，先在上面新建一个'}</div>`;
+
+  $('subList').querySelectorAll('.item').forEach(el => {
+    el.onclick = e => {
+      if (e.target.dataset.act === 'del') return;
+      selectSub(Number(el.dataset.id), el.dataset.name);
+    };
+  });
+  $('subList').querySelectorAll('[data-act=del]').forEach(btn => {
+    btn.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm('删除小分类会同时删除里面的图片，确定吗？')) return;
+      await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' });
+      if (currentTargetId === Number(btn.dataset.id)) {
+        currentTargetId = null; pendingFiles = []; renderPending(); loadImages();
+      }
+      loadCategories();
+    };
+  });
+}
+
+$('subSearch').addEventListener('input', renderSubs);
+
+$('createSubBtn').onclick = async () => {
+  if (!currentParentId) return;
+  const name = $('subName').value.trim();
+  if (!name) {
+    $('subMsg').textContent = '小分类名不能为空';
+    $('subMsg').className = 'msg err';
+    return;
+  }
+  try {
+    await api('/api/admin/categories', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        description: $('subDesc').value.trim(),
+        color: $('subColor').value,
+        parentId: currentParentId
+      })
+    });
+    $('subName').value = '';
+    $('subDesc').value = '';
+    $('subMsg').textContent = '小分类已创建';
+    $('subMsg').className = 'msg ok';
+    loadCategories();
+  } catch (e) {
+    $('subMsg').textContent = e.message;
+    $('subMsg').className = 'msg err';
+  }
+};
+
+function selectSub(id, name) {
+  currentTargetId = id;
+  currentTargetName = name;
+  $('imgTitle').textContent = `图片管理 · ${name}`;
+  pendingFiles = [];
+  renderPending();
+  renderSubs();
+  loadImages();
+}
+
+// ---- 图片上传 ----
 $('fileInput').onchange = () => {
+  if (!currentTargetId) {
+    alert('请先点选一个小分类');
+    $('fileInput').value = '';
+    return;
+  }
   const files = Array.from($('fileInput').files).sort((a, b) =>
     a.name.localeCompare(b.name, 'zh-CN', { numeric: true })
   );
@@ -316,32 +617,26 @@ function renderPending() {
     <tr>
       <td>待定 ${idx + 1}</td>
       <td>${escapeHtml(item.file.name)}</td>
-      <td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}" placeholder="随机密码"></td>
+      <td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td>
     </tr>
   `).join('');
   $('pendingTbody').querySelectorAll('input').forEach(inp => {
-    inp.oninput = e => {
-      pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value;
-    };
+    inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; };
   });
 }
 
 $('randomPwdBtn').onclick = () => {
-  pendingFiles.forEach(item => {
-    item.pwd = randomPwd();
-  });
+  pendingFiles.forEach(item => { item.pwd = randomPwd(); });
   renderPending();
 };
 
 $('uploadBtn').onclick = async () => {
-  if (!currentCatId) return;
-  pendingFiles.forEach(item => {
-    if (!item.pwd.trim()) item.pwd = randomPwd();
-  });
+  if (!currentTargetId) return;
+  pendingFiles.forEach(item => { if (!item.pwd.trim()) item.pwd = randomPwd(); });
   renderPending();
 
   const fd = new FormData();
-  fd.append('categoryId', currentCatId);
+  fd.append('categoryId', currentTargetId);
   fd.append('passwords', JSON.stringify(pendingFiles.map(x => x.pwd.trim())));
   pendingFiles.forEach(item => fd.append('files', item.file));
 
@@ -365,8 +660,11 @@ $('uploadBtn').onclick = async () => {
 };
 
 async function loadImages() {
-  if (!currentCatId) return;
-  const imgs = await api('/api/admin/categories/' + currentCatId + '/images');
+  if (!currentTargetId) {
+    $('imgTbody').innerHTML = '<tr><td colspan="5" style="color:#6b7280">请先点选一个小分类</td></tr>';
+    return;
+  }
+  const imgs = await api('/api/admin/categories/' + currentTargetId + '/images');
   $('imgTbody').innerHTML = imgs.map(i => `
     <tr>
       <td>${i.number}</td>
@@ -380,32 +678,29 @@ async function loadImages() {
         <button class="btn small danger" data-act="del" data-id="${i.id}">删除</button>
       </td>
     </tr>
-  `).join('') || '<tr><td colspan="5" style="color:#6b7280">还没有图片</td></tr>';
+  `).join('') || '<tr><td colspan="5" style="color:#6b7280">这个分类还没有图片</td></tr>';
 
   $('imgTbody').querySelectorAll('button').forEach(btn => {
-    btn.onclick = async e => {
+    btn.onclick = async () => {
       const id = Number(btn.dataset.id);
       const act = btn.dataset.act;
-      if (act === 'pwd') {
-        openPwdModal(id);
-      } else if (act === 'toggle') {
+      if (act === 'pwd') openPwdModal(id);
+      else if (act === 'toggle') {
         await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' });
-        loadImages();
-        loadCategories();
+        loadImages(); loadCategories();
       } else if (act === 'del') {
         if (!confirm('确定删除这张图？')) return;
         await api('/api/admin/images/' + id, { method: 'DELETE' });
-        loadImages();
-        loadCategories();
+        loadImages(); loadCategories();
       } else if (act === 'copy') {
         const item = imgs.find(x => x.id === id);
         if (!item) return;
         const text =
-          '分类：' + currentCatName + '\n' +
+          '分类：' + currentParentName + ' / ' + currentTargetName + '\n' +
           '网站：' + location.origin + '\n' +
           '编号：' + item.number + '\n' +
           '密码：' + (item.plain_password || '') + '\n' +
-          '打开网站，点进对应分类，输入编号和密码就能下载。';
+          '打开网站，点进对应大分类和小分类，输入编号和密码就能下载。';
         copyText(text, btn);
       }
     };
