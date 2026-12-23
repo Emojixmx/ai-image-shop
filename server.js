@@ -581,9 +581,9 @@ app.post('/api/admin/orders/:id/reject', requireAdmin, (req, res) => {
   res.json({ok:true});
 });
 
-//页面路由
+//页面路由 ——适配你的文件名 admin.html / index.html
 app.get('/admin', (req, res, next) => {
-  const fp = path.join(__dirname, 'seller.html');
+  const fp = path.join(__dirname, 'admin.html');
   res.sendFile(fp, (err) => {
     if (err) {
       console.log('admin页面读取错误', err);
@@ -593,7 +593,7 @@ app.get('/admin', (req, res, next) => {
 });
 
 app.get('/', (req, res, next) => {
-  const fp = path.join(__dirname, 'buyer.html');
+  const fp = path.join(__dirname, 'index.html');
   res.sendFile(fp, (err) => {
     if (err) {
       console.log('首页页面读取错误', err);
