@@ -26,7 +26,7 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .row input,.row select{flex:1;min-width:140px}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:8px;border-bottom:1px solid #f0f0f0;text-align:left}
+th,td{padding:8px;border-bottom:1px solid #f0f0f0;text-align:left;vertical-align:middle}
 th{color:#6b7280;font-weight:500;font-size:13px}
 .msg{font-size:13px;margin-top:8px;min-height:18px}
 .msg.ok{color:#059669}.msg.err{color:#dc2626}
@@ -38,6 +38,7 @@ th{color:#6b7280;font-weight:500;font-size:13px}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .modal.show{display:flex}
 .modal-box{background:#fff;border-radius:16px;padding:24px;width:100%;max-width:440px}
+.pwd-input{width:110px;padding:5px 7px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px}
 </style>
 </head>
 <body>
@@ -74,14 +75,24 @@ th{color:#6b7280;font-weight:500;font-size:13px}
 
     <div class="panel" id="imgPanel" style="display:none">
       <h2 id="imgPanelTitle">图片管理</h2>
-      <div class="row" style="margin-bottom:12px">
+
+      <div class="row" style="margin-bottom:10px">
         <input type="file" id="fileInput" multiple accept="image/*" style="flex:1">
-        <input id="batchPrefix" placeholder="批量密码前缀（可选）" style="max-width:180px">
-        <button class="btn" id="uploadBtn">上传并自动编号</button>
+        <button class="btn gray small" id="randomPwdBtn">随机填未填密码</button>
       </div>
+
+      <table id="pendingTable" style="display:none;margin-bottom:10px">
+        <thead><tr><th>将要编号</th><th>文件名</th><th>设置密码</th></tr></thead>
+        <tbody id="pendingTbody"></tbody>
+      </table>
+
+      <button class="btn" id="uploadBtn" style="display:none">上传并自动编号</button>
       <div class="msg" id="uploadMsg"></div>
+
+      <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
+
       <table>
-        <thead><tr><th>编号</th><th>原文件名</th><th>状态</th><th>操作</th></tr></thead>
+        <thead><tr><th>编号</th><th>文件名</th><th>密码</th><th>状态</th><th>操作</th></tr></thead>
         <tbody id="imgTbody"></tbody>
       </table>
     </div>
@@ -102,13 +113,56 @@ th{color:#6b7280;font-weight:500;font-size:13px}
 <script>
 const $ = id => document.getElementById(id);
 let currentCatId = null;
+let currentCatName = '';
 let currentImgId = null;
+let pendingFiles = [];
 
 async function api(url, opts = {}) {
   const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || '请求失败');
   return data;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function randomPwd() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let s = '';
+  for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+function copyText(text, btn) {
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => {
+      const old = btn.textContent;
+      btn.textContent = '已复制';
+      setTimeout(() => btn.textContent = old, 1500);
+    }).catch(() => fallbackCopy(text, btn));
+  } else {
+    fallbackCopy(text, btn);
+  }
+}
+
+function fallbackCopy(text, btn) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.left = '0';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus(); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+  const old = btn.textContent;
+  btn.textContent = ok ? '已复制' : '复制失败';
+  setTimeout(() => btn.textContent = old, 1500);
+  if (!ok) prompt('自动复制失败，请长按下面文字手动复制：', text);
 }
 
 $('loginBtn').onclick = async () => {
@@ -118,13 +172,17 @@ $('loginBtn').onclick = async () => {
       body: JSON.stringify({ username: $('username').value, password: $('password').value })
     });
     showMain();
-  } catch (e) { $('loginMsg').textContent = e.message; $('loginMsg').className = 'msg err'; }
+  } catch (e) {
+    $('loginMsg').textContent = e.message;
+    $('loginMsg').className = 'msg err';
+  }
 };
 
 async function checkLogin() {
   const r = await fetch('/api/admin/me');
   const d = await r.json();
-  if (d.loggedIn) showMain(); else { $('loginView').style.display = 'block'; $('mainView').style.display = 'none'; }
+  if (d.loggedIn) showMain();
+  else { $('loginView').style.display = 'block'; $('mainView').style.display = 'none'; }
 }
 
 function showMain() {
@@ -141,7 +199,7 @@ $('logoutBtn').onclick = async () => {
 async function loadCategories() {
   const cats = await api('/api/admin/categories');
   $('catList').innerHTML = cats.map(c => `
-    <div class="cat-item" data-id="${c.id}" data-name="${c.name}">
+    <div class="cat-item ${c.id === currentCatId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
       <div>
         <div class="name">${escapeHtml(c.name)}</div>
         <div class="sub">${c.imageCount} 张图 · ${escapeHtml(c.description || '')}</div>
@@ -164,7 +222,8 @@ async function loadCategories() {
       if (!confirm('删除分类会同时删除里面的所有图片，确定吗？')) return;
       await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' });
       if (currentCatId === Number(btn.dataset.id)) {
-        currentCatId = null; $('imgPanel').style.display = 'none';
+        currentCatId = null;
+        $('imgPanel').style.display = 'none';
       }
       loadCategories();
     };
@@ -173,24 +232,113 @@ async function loadCategories() {
 
 $('createCatBtn').onclick = async () => {
   const name = $('catName').value.trim();
-  if (!name) { $('catMsg').textContent = '分类名不能为空'; $('catMsg').className = 'msg err'; return; }
+  if (!name) {
+    $('catMsg').textContent = '分类名不能为空';
+    $('catMsg').className = 'msg err';
+    return;
+  }
   try {
     await api('/api/admin/categories', {
       method: 'POST',
-      body: JSON.stringify({ name, description: $('catDesc').value.trim(), color: $('catColor').value })
+      body: JSON.stringify({
+        name,
+        description: $('catDesc').value.trim(),
+        color: $('catColor').value
+      })
     });
-    $('catName').value = ''; $('catDesc').value = '';
-    $('catMsg').textContent = '分类已创建'; $('catMsg').className = 'msg ok';
+    $('catName').value = '';
+    $('catDesc').value = '';
+    $('catMsg').textContent = '分类已创建';
+    $('catMsg').className = 'msg ok';
     loadCategories();
-  } catch (e) { $('catMsg').textContent = e.message; $('catMsg').className = 'msg err'; }
+  } catch (e) {
+    $('catMsg').textContent = e.message;
+    $('catMsg').className = 'msg err';
+  }
 };
 
 function selectCategory(id, name) {
   currentCatId = id;
+  currentCatName = name;
   $('imgPanel').style.display = 'block';
   $('imgPanelTitle').textContent = name + ' · 图片管理';
+  pendingFiles = [];
+  renderPending();
   loadImages();
+  loadCategories();
 }
+
+$('fileInput').onchange = () => {
+  const files = Array.from($('fileInput').files).sort((a, b) =>
+    a.name.localeCompare(b.name, 'zh-CN', { numeric: true })
+  );
+  pendingFiles = files.map(f => ({ file: f, pwd: '' }));
+  renderPending();
+};
+
+function renderPending() {
+  const table = $('pendingTable');
+  const btn = $('uploadBtn');
+  if (!pendingFiles.length) {
+    table.style.display = 'none';
+    btn.style.display = 'none';
+    $('pendingTbody').innerHTML = '';
+    return;
+  }
+  table.style.display = 'table';
+  btn.style.display = 'inline-block';
+  $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `
+    <tr>
+      <td>待定 ${idx + 1}</td>
+      <td>${escapeHtml(item.file.name)}</td>
+      <td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}" placeholder="填密码"></td>
+    </tr>
+  `).join('');
+  $('pendingTbody').querySelectorAll('input').forEach(inp => {
+    inp.oninput = e => {
+      pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value;
+    };
+  });
+}
+
+$('randomPwdBtn').onclick = () => {
+  pendingFiles.forEach(item => {
+    if (!item.pwd.trim()) item.pwd = randomPwd();
+  });
+  renderPending();
+};
+
+$('uploadBtn').onclick = async () => {
+  if (!currentCatId) return;
+  const missing = pendingFiles.find(x => !x.pwd.trim());
+  if (missing) {
+    $('uploadMsg').textContent = '有图片还没填密码，可以点“随机填未填密码”';
+    $('uploadMsg').className = 'msg err';
+    return;
+  }
+  const fd = new FormData();
+  fd.append('categoryId', currentCatId);
+  fd.append('passwords', JSON.stringify(pendingFiles.map(x => x.pwd.trim())));
+  pendingFiles.forEach(item => fd.append('files', item.file));
+
+  $('uploadMsg').textContent = '正在上传……';
+  $('uploadMsg').className = 'msg';
+  try {
+    const r = await fetch('/api/admin/images/upload', { method: 'POST', body: fd });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || '上传失败');
+    $('uploadMsg').textContent = `成功上传 ${d.images.length} 张，编号 ${d.images[0].number} 到 ${d.images[d.images.length - 1].number}`;
+    $('uploadMsg').className = 'msg ok';
+    pendingFiles = [];
+    $('fileInput').value = '';
+    renderPending();
+    loadImages();
+    loadCategories();
+  } catch (e) {
+    $('uploadMsg').textContent = e.message;
+    $('uploadMsg').className = 'msg err';
+  }
+};
 
 async function loadImages() {
   if (!currentCatId) return;
@@ -199,53 +347,46 @@ async function loadImages() {
     <tr>
       <td>${i.number}</td>
       <td>${escapeHtml(i.original_name)}</td>
+      <td>${escapeHtml(i.plain_password || '')}</td>
       <td>${i.enabled ? '✅ 上架' : '⛔ 下架'}</td>
       <td>
+        <button class="btn small" data-act="copy" data-id="${i.id}">复制文案</button>
         <button class="btn small gray" data-act="pwd" data-id="${i.id}">改密码</button>
         <button class="btn small gray" data-act="toggle" data-id="${i.id}">${i.enabled ? '下架' : '上架'}</button>
         <button class="btn small danger" data-act="del" data-id="${i.id}">删除</button>
       </td>
     </tr>
-  `).join('') || '<tr><td colspan="4" style="color:#6b7280">还没有图片</td></tr>';
+  `).join('') || '<tr><td colspan="5" style="color:#6b7280">还没有图片</td></tr>';
 
   $('imgTbody').querySelectorAll('button').forEach(btn => {
     btn.onclick = async e => {
       const id = Number(btn.dataset.id);
       const act = btn.dataset.act;
-      if (act === 'pwd') { openPwdModal(id); }
-      else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); }
-      else if (act === 'del') {
+      if (act === 'pwd') {
+        openPwdModal(id);
+      } else if (act === 'toggle') {
+        await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' });
+        loadImages();
+        loadCategories();
+      } else if (act === 'del') {
         if (!confirm('确定删除这张图？')) return;
         await api('/api/admin/images/' + id, { method: 'DELETE' });
         loadImages();
+        loadCategories();
+      } else if (act === 'copy') {
+        const item = imgs.find(x => x.id === id);
+        if (!item) return;
+        const text =
+          '分类：' + currentCatName + '\n' +
+          '网站：' + location.origin + '\n' +
+          '编号：' + item.number + '\n' +
+          '密码：' + (item.plain_password || '') + '\n' +
+          '打开网站，点进对应分类，输入编号和密码就能下载。';
+        copyText(text, btn);
       }
     };
   });
 }
-
-$('uploadBtn').onclick = async () => {
-  const files = $('fileInput').files;
-  if (!files.length) { $('uploadMsg').textContent = '请先选图片'; $('uploadMsg').className = 'msg err'; return; }
-  const prefix = $('batchPrefix').value.trim();
-  const passwords = [];
-  for (let i = 0; i < files.length; i++) {
-    passwords.push(prefix ? prefix + (i + 1) : 'p' + Date.now() + i);
-  }
-  const fd = new FormData();
-  fd.append('categoryId', currentCatId);
-  fd.append('passwords', JSON.stringify(passwords));
-  for (const f of files) fd.append('files', f);
-  $('uploadMsg').textContent = '正在上传……'; $('uploadMsg').className = 'msg';
-  try {
-    const r = await fetch('/api/admin/images/upload', { method: 'POST', body: fd });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || '上传失败');
-    $('uploadMsg').textContent = `成功上传 ${d.images.length} 张，编号 ${d.images[0].number} 到 ${d.images[d.images.length - 1].number}`;
-    $('uploadMsg').className = 'msg ok';
-    $('fileInput').value = '';
-    loadImages();
-  } catch (e) { $('uploadMsg').textContent = e.message; $('uploadMsg').className = 'msg err'; }
-};
 
 function openPwdModal(id) {
   currentImgId = id;
@@ -257,15 +398,12 @@ $('savePwdBtn').onclick = async () => {
   const pwd = $('newPwd').value.trim();
   if (!pwd) return;
   await api('/api/admin/images/' + currentImgId + '/password', {
-    method: 'PUT', body: JSON.stringify({ password: pwd })
+    method: 'PUT',
+    body: JSON.stringify({ password: pwd })
   });
   $('pwdModal').classList.remove('show');
   loadImages();
 };
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
 
 checkLogin();
 </script>
