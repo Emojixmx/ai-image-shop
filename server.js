@@ -33,6 +33,7 @@ function normalizeDB(db) {
   if (!Array.isArray(db.categories)) db.categories = [];
   if (!Array.isArray(db.images)) db.images = [];
   if (!Array.isArray(db.orders)) db.orders = [];
+  if (!Array.isArray(db.tokens)) db.tokens = [];
 
   const usedShopIds = new Set();
   db.admins.forEach((a, idx) => {
@@ -67,19 +68,17 @@ function normalizeDB(db) {
 
 function loadDB() {
   if (!fs.existsSync(DB_PATH)) {
-    const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [] });
+    const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [] });
     fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2));
     return initial;
   }
   try {
     return normalizeDB(JSON.parse(fs.readFileSync(DB_PATH, 'utf8')));
   } catch (e) {
-    return normalizeDB({ admins: [], categories: [], images: [], orders: [] });
+    return normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [] });
   }
 }
-function saveDB(db) {
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2));
-}
+function saveDB(db) { fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2)); }
 
 (async () => {
   const db = loadDB();
@@ -88,37 +87,66 @@ function saveDB(db) {
     const password = process.env.ADMIN_PASSWORD || 'admin123456';
     const sid = genShopId(new Set());
     db.admins.push({
-      id: 1,
-      username,
-      shop_id: sid,
-      avatar: '',
-      payment_qr: '',
-      watermarks: [],
-      watermark_combos: [],
+      id: 1, username, shop_id: sid, avatar: '', payment_qr: '',
+      watermarks: [], watermark_combos: [],
       password_hash: await bcrypt.hash(password, 10),
       created_at: new Date().toISOString()
     });
     saveDB(db);
     console.log(`[初始化] 管理员: ${username} / ${password} / 店铺ID: ${sid}`);
-  } else {
-    saveDB(db);
-  }
+  } else saveDB(db);
 })();
 
 app.use(express.json({ limit: '30mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(session({
-  secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+  secret: process.env.SESSION_SECRET || 'ai-image-shop-session-secret-change-me',
   resave: false,
   saveUninitialized: false,
-  cookie: { maxAge: 7 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
+  cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
 }));
 
 const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 20 * 1024 * 1024 } });
 
+function parseCookies(str) {
+  const out = {};
+  (str || '').split(';').forEach(p => {
+    const idx = p.indexOf('=');
+    if (idx > -1) out[p.slice(0, idx).trim()] = decodeURIComponent(p.slice(idx + 1).trim());
+  });
+  return out;
+}
+
+function issueToken(db, adminId) {
+  const token = crypto.randomBytes(24).toString('hex');
+  db.tokens.push({ token, admin_id: adminId, created_at: new Date().toISOString() });
+  if (db.tokens.length > 200) db.tokens = db.tokens.slice(-200);
+  return token;
+}
+
+function getAdminFromRequest(req, db) {
+  if (req.session && req.session.adminId) {
+    const a = db.admins.find(x => x.id === req.session.adminId);
+    if (a) return a;
+  }
+  const cookies = parseCookies(req.headers.cookie || '');
+  const token = req.headers['x-admin-token'] || cookies.admin_token;
+  if (token) {
+    const t = db.tokens.find(x => x.token === token);
+    if (t) {
+      const a = db.admins.find(x => x.id === t.admin_id);
+      if (a) return a;
+    }
+  }
+  return null;
+}
+
 function requireAdmin(req, res, next) {
-  if (req.session.adminId) return next();
-  res.status(401).json({ error: '请先登录' });
+  const db = loadDB();
+  const admin = getAdminFromRequest(req, db);
+  if (!admin) return res.status(401).json({ error: '请先登录' });
+  req.session.adminId = admin.id;
+  next();
 }
 
 function getChildIds(db, parentId, sellerId) {
@@ -128,8 +156,7 @@ function getChildIds(db, parentId, sellerId) {
     changed = false;
     db.categories.forEach(c => {
       if (c.seller_id === sellerId && c.parent_id && ids.has(c.parent_id) && !ids.has(c.id)) {
-        ids.add(c.id);
-        changed = true;
+        ids.add(c.id); changed = true;
       }
     });
   }
@@ -152,6 +179,12 @@ function findAdminByShopId(db, shopId) {
   return db.admins.find(a => String(a.shop_id) === String(shopId));
 }
 
+function userPublic(a, token) {
+  const u = { id: a.id, username: a.username, avatar: a.avatar || '', shop_id: a.shop_id, payment_qr: a.payment_qr || '' };
+  if (token) u.token = token;
+  return u;
+}
+
 // ---- 卖家注册/登录 ----
 app.post('/api/admin/register', async (req, res) => {
   const username = String(req.body.username || '').trim();
@@ -163,29 +196,19 @@ app.post('/api/admin/register', async (req, res) => {
     return res.status(400).json({ error: '用户名已存在' });
   }
   const maxId = db.admins.length ? Math.max(...db.admins.map(a => a.id)) : 0;
-  const used = new Set(db.admins.map(a => String(a.shop_id)));
-  const sid = genShopId(used);
+  const sid = genShopId(new Set(db.admins.map(a => String(a.shop_id))));
   const admin = {
-    id: maxId + 1,
-    username,
-    shop_id: sid,
-    avatar: '',
-    payment_qr: '',
-    watermarks: [],
-    watermark_combos: [],
+    id: maxId + 1, username, shop_id: sid, avatar: '', payment_qr: '',
+    watermarks: [], watermark_combos: [],
     password_hash: await bcrypt.hash(password, 10),
     created_at: new Date().toISOString()
   };
   db.admins.push(admin);
+  const token = issueToken(db, admin.id);
   saveDB(db);
   req.session.adminId = admin.id;
-  res.json({
-    ok: true,
-    user: {
-      id: admin.id, username: admin.username, avatar: admin.avatar,
-      shop_id: admin.shop_id, payment_qr: admin.payment_qr
-    }
-  });
+  res.cookie('admin_token', token, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' });
+  res.json({ ok: true, token, user: userPublic(admin, token) });
 });
 
 app.post('/api/admin/login', async (req, res) => {
@@ -196,41 +219,38 @@ app.post('/api/admin/login', async (req, res) => {
   if (!admin || !(await bcrypt.compare(password, admin.password_hash))) {
     return res.status(401).json({ error: '用户名或密码错误' });
   }
+  const token = issueToken(db, admin.id);
+  saveDB(db);
   req.session.adminId = admin.id;
-  res.json({
-    ok: true,
-    user: {
-      id: admin.id, username: admin.username, avatar: admin.avatar || '',
-      shop_id: admin.shop_id, payment_qr: admin.payment_qr || ''
-    }
-  });
+  res.cookie('admin_token', token, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' });
+  res.json({ ok: true, token, user: userPublic(admin, token) });
 });
 
 app.post('/api/admin/logout', (req, res) => {
+  const db = loadDB();
+  const cookies = parseCookies(req.headers.cookie || '');
+  const token = req.headers['x-admin-token'] || cookies.admin_token;
+  if (token) {
+    db.tokens = db.tokens.filter(t => t.token !== token);
+    saveDB(db);
+  }
+  res.clearCookie('admin_token');
   req.session.destroy(() => res.json({ ok: true }));
 });
 
 app.get('/api/admin/me', (req, res) => {
-  if (!req.session.adminId) return res.json({ loggedIn: false });
   const db = loadDB();
-  const admin = db.admins.find(a => a.id === req.session.adminId);
+  const admin = getAdminFromRequest(req, db);
   if (!admin) return res.json({ loggedIn: false });
-  res.json({
-    loggedIn: true,
-    user: {
-      id: admin.id, username: admin.username, avatar: admin.avatar || '',
-      shop_id: admin.shop_id, payment_qr: admin.payment_qr || ''
-    }
-  });
+  req.session.adminId = admin.id;
+  res.json({ loggedIn: true, user: userPublic(admin) });
 });
 
 app.put('/api/admin/profile', requireAdmin, async (req, res) => {
   const db = loadDB();
   const admin = db.admins.find(a => a.id === req.session.adminId);
   if (!admin) return res.status(404).json({ error: '账号不存在' });
-
   const { username, avatar, payment_qr, currentPassword, newPassword } = req.body;
-
   if (username !== undefined) {
     const uname = String(username).trim();
     if (uname.length < 2) return res.status(400).json({ error: '用户名至少 2 个字符' });
@@ -239,17 +259,14 @@ app.put('/api/admin/profile', requireAdmin, async (req, res) => {
     }
     admin.username = uname;
   }
-
   if (avatar !== undefined) {
     if (typeof avatar !== 'string' || avatar.length > 2000000) return res.status(400).json({ error: '头像太大' });
     admin.avatar = avatar;
   }
-
   if (payment_qr !== undefined) {
     if (typeof payment_qr !== 'string' || payment_qr.length > 2000000) return res.status(400).json({ error: '收款码太大' });
     admin.payment_qr = payment_qr;
   }
-
   if (newPassword) {
     if (!currentPassword) return res.status(400).json({ error: '请输入原密码' });
     const ok = await bcrypt.compare(String(currentPassword), admin.password_hash);
@@ -257,34 +274,22 @@ app.put('/api/admin/profile', requireAdmin, async (req, res) => {
     if (String(newPassword).length < 4) return res.status(400).json({ error: '新密码至少 4 位' });
     admin.password_hash = await bcrypt.hash(String(newPassword), 10);
   }
-
   saveDB(db);
-  res.json({
-    ok: true,
-    user: {
-      id: admin.id, username: admin.username, avatar: admin.avatar || '',
-      shop_id: admin.shop_id, payment_qr: admin.payment_qr || ''
-    }
-  });
+  res.json({ ok: true, user: userPublic(admin) });
 });
 
-// ---- 水印管理 ----
+// ---- 水印 ----
 app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
   const db = loadDB();
   const admin = db.admins.find(a => a.id === req.session.adminId);
-  res.json({
-    watermarks: admin.watermarks || [],
-    combos: admin.watermark_combos || []
-  });
+  res.json({ watermarks: admin.watermarks || [], combos: admin.watermark_combos || [] });
 });
 
 app.put('/api/admin/watermarks', requireAdmin, (req, res) => {
   const db = loadDB();
   const admin = db.admins.find(a => a.id === req.session.adminId);
   const { watermarks, combos } = req.body;
-  if (!Array.isArray(watermarks) || !Array.isArray(combos)) {
-    return res.status(400).json({ error: '数据格式不对' });
-  }
+  if (!Array.isArray(watermarks) || !Array.isArray(combos)) return res.status(400).json({ error: '数据格式不对' });
   admin.watermarks = watermarks;
   admin.watermark_combos = combos;
   saveDB(db);
@@ -299,11 +304,7 @@ app.get('/api/admin/categories', requireAdmin, (req, res) => {
   const myImages = db.images.filter(i => i.seller_id === sellerId);
   res.json(myCats.map(c => {
     const childIds = getChildIds(db, c.id, sellerId);
-    return {
-      ...c,
-      imageCount: myImages.filter(i => childIds.has(i.category_id)).length,
-      subCount: myCats.filter(x => x.parent_id === c.id).length
-    };
+    return { ...c, imageCount: myImages.filter(i => childIds.has(i.category_id)).length, subCount: myCats.filter(x => x.parent_id === c.id).length };
   }));
 });
 
@@ -320,12 +321,10 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
   const safeCover = (!pid && typeof cover === 'string' && cover.length <= 2000000) ? cover : '';
   const cat = {
     id: db.categories.length ? Math.max(...db.categories.map(c => c.id)) + 1 : 1,
-    seller_id: sellerId,
-    parent_id: pid,
+    seller_id: sellerId, parent_id: pid,
     name: String(name).trim(),
     description: description ? String(description).trim() : '',
-    color: color || '#6366f1',
-    cover: safeCover,
+    color: color || '#6366f1', cover: safeCover,
     created_at: new Date().toISOString()
   };
   db.categories.push(cat);
@@ -345,9 +344,7 @@ app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
   }
   if (description !== undefined) cat.description = String(description).trim();
   if (color !== undefined && cat.parent_id) cat.color = color;
-  if (cover !== undefined && !cat.parent_id && typeof cover === 'string' && cover.length <= 2000000) {
-    cat.cover = cover;
-  }
+  if (cover !== undefined && !cat.parent_id && typeof cover === 'string' && cover.length <= 2000000) cat.cover = cover;
   saveDB(db);
   res.json(cat);
 });
@@ -358,7 +355,6 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   const target = db.categories.find(c => c.id === id && c.seller_id === sellerId);
   if (!target) return res.status(404).json({ error: '分类不存在' });
-
   const idsToDelete = getChildIds(db, id, sellerId);
   db.images.filter(i => idsToDelete.has(i.category_id) && i.seller_id === sellerId).forEach(img => {
     const p = path.join(UPLOAD_DIR, img.file_key);
@@ -374,12 +370,10 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 图片上传与管理 ----
+// ---- 图片 ----
 app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async (req, res) => {
   const { categoryId, passwords, previews, watermarkComboIds } = req.body;
-  let pwdList = [];
-  let previewList = [];
-  let comboIdList = [];
+  let pwdList = [], previewList = [], comboIdList = [];
   try { pwdList = JSON.parse(passwords || '[]'); } catch (e) {}
   try { previewList = JSON.parse(previews || '[]'); } catch (e) {}
   try { comboIdList = JSON.parse(watermarkComboIds || '[]'); } catch (e) {}
@@ -405,20 +399,12 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
     }
     maxNum++; maxId++;
     const img = {
-      id: maxId,
-      seller_id: sellerId,
-      category_id: catId,
-      number: maxNum,
-      file_key: file.filename,
-      preview_key: previewKey,
+      id: maxId, seller_id: sellerId, category_id: catId, number: maxNum,
+      file_key: file.filename, preview_key: previewKey,
       watermark_combo_id: comboIdList[i] ? String(comboIdList[i]) : '',
-      original_name: file.originalname,
-      mime_type: file.mimetype,
-      password_hash: await bcrypt.hash(pwd, 10),
-      plain_password: pwd,
-      enabled: 1,
-      claimed: 0,
-      created_at: new Date().toISOString()
+      original_name: file.originalname, mime_type: file.mimetype,
+      password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
+      enabled: 1, claimed: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
     results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd });
@@ -437,14 +423,9 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
     .filter(i => i.category_id === catId && i.seller_id === sellerId)
     .sort((a, b) => a.number - b.number)
     .map(i => ({
-      id: i.id,
-      number: i.number,
-      original_name: i.original_name,
-      enabled: i.enabled,
-      claimed: i.claimed,
-      has_preview: !!i.preview_key,
-      watermark_combo_id: i.watermark_combo_id || '',
-      plain_password: i.plain_password || ''
+      id: i.id, number: i.number, original_name: i.original_name,
+      enabled: i.enabled, claimed: i.claimed, has_preview: !!i.preview_key,
+      watermark_combo_id: i.watermark_combo_id || '', plain_password: i.plain_password || ''
     })));
 });
 
@@ -475,17 +456,14 @@ app.put('/api/admin/images/:id/preview', requireAdmin, (req, res) => {
     if (watermarkComboId !== undefined) img.watermark_combo_id = String(watermarkComboId || '');
     saveDB(db);
     res.json({ ok: true, watermark_combo_id: img.watermark_combo_id });
-  } catch (e) {
-    res.status(400).json({ error: e.message });
-  }
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 app.put('/api/admin/images/:id/password', requireAdmin, async (req, res) => {
   const { password } = req.body;
   if (!password) return res.status(400).json({ error: '密码不能为空' });
   const db = loadDB();
-  const sellerId = req.session.adminId;
-  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === sellerId);
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
   img.password_hash = await bcrypt.hash(String(password), 10);
   img.plain_password = String(password);
@@ -513,15 +491,14 @@ app.delete('/api/admin/images/:id', requireAdmin, (req, res) => {
 
 app.put('/api/admin/images/:id/toggle', requireAdmin, (req, res) => {
   const db = loadDB();
-  const sellerId = req.session.adminId;
-  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === sellerId);
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
   img.enabled = img.enabled ? 0 : 1;
   saveDB(db);
   res.json({ ok: true, enabled: img.enabled });
 });
 
-// ---- 订单核验 ----
+// ---- 订单 ----
 app.get('/api/admin/orders', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -529,232 +506,4 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
     .filter(o => o.seller_id === sellerId)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     .map(o => {
-      const img = db.images.find(i => i.id === o.image_id);
-      const cat = db.categories.find(c => c.id === o.category_id);
-      const parent = cat && cat.parent_id ? db.categories.find(c => c.id === cat.parent_id) : null;
-      return {
-        id: o.id,
-        image_id: o.image_id,
-        image_number: o.image_number,
-        original_name: img ? img.original_name : '',
-        parent_name: parent ? parent.name : '',
-        sub_name: cat ? cat.name : '',
-        buyer_wechat: o.buyer_wechat,
-        status: o.status,
-        created_at: o.created_at,
-        confirmed_at: o.confirmed_at || '',
-        screenshot_url: '/api/admin/orders/' + o.id + '/screenshot',
-        password: o.status === 'confirmed' && img ? (img.plain_password || '') : ''
-      };
-    });
-  res.json(list);
-});
-
-app.get('/api/admin/orders/:id/screenshot', requireAdmin, (req, res) => {
-  const db = loadDB();
-  const sellerId = req.session.adminId;
-  const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === sellerId);
-  if (!order || !order.screenshot_key) return res.status(404).json({ error: '截图不存在' });
-  const p = path.join(SCREENSHOT_DIR, order.screenshot_key);
-  if (!fs.existsSync(p)) return res.status(404).json({ error: '文件不存在' });
-  res.sendFile(p);
-});
-
-app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
-  const db = loadDB();
-  const sellerId = req.session.adminId;
-  const admin = db.admins.find(a => a.id === sellerId);
-  const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === sellerId);
-  if (!order) return res.status(404).json({ error: '订单不存在' });
-
-  const img = db.images.find(i => i.id === order.image_id && i.seller_id === sellerId);
-  order.status = 'confirmed';
-  order.confirmed_at = new Date().toISOString();
-  if (img) img.enabled = 0; // 自动下架展示区
-  saveDB(db);
-
-  const cat = db.categories.find(c => c.id === order.category_id);
-  const parent = cat && cat.parent_id ? db.categories.find(c => c.id === cat.parent_id) : null;
-  res.json({
-    ok: true,
-    delivery: {
-      parentName: parent ? parent.name : '',
-      subName: cat ? cat.name : '',
-      number: img ? img.number : order.image_number,
-      password: img ? (img.plain_password || '') : '',
-      shop_id: admin ? admin.shop_id : ''
-    }
-  });
-});
-
-app.post('/api/admin/orders/:id/reject', requireAdmin, (req, res) => {
-  const db = loadDB();
-  const sellerId = req.session.adminId;
-  const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === sellerId);
-  if (!order) return res.status(404).json({ error: '订单不存在' });
-  order.status = 'rejected';
-  saveDB(db);
-  res.json({ ok: true });
-});
-
-// ---- 买家公开接口 ----
-app.get('/api/shop/:shopId/info', (req, res) => {
-  const db = loadDB();
-  const admin = findAdminByShopId(db, req.params.shopId);
-  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-  res.json({
-    id: admin.id,
-    username: admin.username,
-    avatar: admin.avatar || '',
-    shop_id: admin.shop_id,
-    payment_qr: admin.payment_qr || ''
-  });
-});
-
-app.get('/api/shop/:shopId/categories', (req, res) => {
-  const db = loadDB();
-  const admin = findAdminByShopId(db, req.params.shopId);
-  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-  const topCats = db.categories.filter(c => c.seller_id === admin.id && !c.parent_id);
-  res.json(topCats.map(c => {
-    const subCount = db.categories.filter(x => x.parent_id === c.id && x.seller_id === admin.id).length;
-    return {
-      id: c.id,
-      name: c.name,
-      description: c.description || '',
-      cover: c.cover || '',
-      color: c.color || '#6366f1',
-      subCount
-    };
-  }));
-});
-
-app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
-  const db = loadDB();
-  const admin = findAdminByShopId(db, req.params.shopId);
-  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-  const parentId = Number(req.params.id);
-  const parent = db.categories.find(c => c.id === parentId && c.seller_id === admin.id);
-  if (!parent) return res.status(404).json({ error: '大分类不存在' });
-  const children = db.categories.filter(c => c.parent_id === parentId && c.seller_id === admin.id);
-  res.json(children.map(c => ({
-    id: c.id,
-    name: c.name,
-    description: c.description || '',
-    color: c.color || '#6366f1',
-    imageCount: db.images.filter(i => i.category_id === c.id && i.seller_id === admin.id && i.enabled && !i.claimed).length
-  })));
-});
-
-app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
-  const db = loadDB();
-  const admin = findAdminByShopId(db, req.params.shopId);
-  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-  const catId = Number(req.params.id);
-  const cat = db.categories.find(c => c.id === catId && c.seller_id === admin.id);
-  if (!cat) return res.status(404).json({ error: '分类不存在' });
-  const imgs = db.images
-    .filter(i => i.category_id === catId && i.seller_id === admin.id && i.enabled && !i.claimed)
-    .sort((a, b) => a.number - b.number)
-    .map(i => ({
-      id: i.id,
-      number: i.number,
-      preview_url: '/api/preview/' + i.id
-    }));
-  res.json(imgs);
-});
-
-app.get('/api/preview/:id', (req, res) => {
-  const db = loadDB();
-  const img = db.images.find(i => i.id === Number(req.params.id));
-  if (!img) return res.status(404).end();
-  if (img.preview_key) {
-    const p = path.join(PREVIEW_DIR, img.preview_key);
-    if (fs.existsSync(p)) {
-      res.setHeader('Cache-Control', 'public, max-age=3600');
-      return res.sendFile(p);
-    }
-  }
-  const rawPath = path.join(UPLOAD_DIR, img.file_key);
-  if (fs.existsSync(rawPath)) return res.sendFile(rawPath);
-  res.status(404).end();
-});
-
-app.post('/api/shop/:shopId/orders', (req, res) => {
-  const db = loadDB();
-  const admin = findAdminByShopId(db, req.params.shopId);
-  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-
-  const { imageId, buyerWechat, screenshotDataUrl } = req.body;
-  const wechat = String(buyerWechat || '').trim();
-  if (!wechat) return res.status(400).json({ error: '请填写付款微信名字' });
-
-  const img = db.images.find(i => i.id === Number(imageId) && i.seller_id === admin.id && i.enabled && !i.claimed);
-  if (!img) return res.status(404).json({ error: '图片不存在或已下架' });
-
-  let shotKey = '';
-  try {
-    shotKey = saveDataUrl(screenshotDataUrl, SCREENSHOT_DIR);
-  } catch (e) {
-    return res.status(400).json({ error: e.message });
-  }
-  if (!shotKey) return res.status(400).json({ error: '请上传付款截图' });
-
-  const maxId = db.orders.length ? Math.max(...db.orders.map(o => o.id)) : 0;
-  const cat = db.categories.find(c => c.id === img.category_id);
-  const order = {
-    id: maxId + 1,
-    seller_id: admin.id,
-    parent_id: cat ? (cat.parent_id || null) : null,
-    category_id: img.category_id,
-    image_id: img.id,
-    image_number: img.number,
-    buyer_wechat: wechat,
-    screenshot_key: shotKey,
-    status: 'pending',
-    created_at: new Date().toISOString()
-  };
-
-  db.orders.push(order);
-  saveDB(db);
-  res.json({ ok: true, orderId: order.id });
-});
-
-app.post('/api/shop/:shopId/download', async (req, res) => {
-  const db = loadDB();
-  const admin = findAdminByShopId(db, req.params.shopId);
-  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-
-  const { categoryId, number, password } = req.body;
-  const catId = Number(categoryId);
-  const num = Number(number);
-
-  const cat = db.categories.find(c => c.id === catId && c.seller_id === admin.id);
-  if (!cat) return res.status(404).json({ error: '分类不存在' });
-
-  const img = db.images.find(i =>
-    i.category_id === catId && i.number === num && i.seller_id === admin.id
-  );
-  if (!img) return res.status(404).json({ error: '编号不存在' });
-  if (img.claimed) return res.status(400).json({ error: '该图片已被领取，无法重复下载' });
-
-  const ok = await bcrypt.compare(String(password || ''), img.password_hash);
-  if (!ok) return res.status(401).json({ error: '密码错误' });
-
-  const filePath = path.join(UPLOAD_DIR, img.file_key);
-  if (!fs.existsSync(filePath)) return res.status(404).json({ error: '文件不存在' });
-
-  // 领取成功：自动下架 + 标记已领取
-  img.claimed = 1;
-  img.enabled = 0;
-  saveDB(db);
-
-  const ext = path.extname(img.original_name) || '';
-  res.download(filePath, `图片-${num}${ext}`);
-});
-
-app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
-
-app.listen(PORT, () => console.log(`运行在 http://localhost:${PORT}`));
+      const img = db.images.find(i => i.id === o.ima
