@@ -20,12 +20,14 @@ header p{opacity:.85;font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 @media (min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:16px}}
 @media (min-width:920px){.grid{grid-template-columns:repeat(4,1fr);gap:18px}}
-.block{background:var(--c,#6366f1);border-radius:18px;min-height:122px;padding:14px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.18);transition:.22s;color:#fff}
+.block{border-radius:18px;min-height:132px;padding:14px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.18);transition:.22s;color:#fff;background:var(--c,#6366f1)}
 .block:hover{transform:translateY(-4px) scale(1.02);box-shadow:0 16px 34px rgba(0,0,0,.25)}
-.block::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,0) 55%,rgba(0,0,0,.18));pointer-events:none}
+.block.cover{background-size:cover;background-position:center}
+.block.cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,23,42,.18),rgba(15,23,42,.66));pointer-events:none}
+.block.color::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,0) 55%,rgba(0,0,0,.18));pointer-events:none}
 .block .inner{position:relative;z-index:1;width:100%}
-.block .name{font-size:18px;font-weight:800;line-height:1.35;text-shadow:0 2px 6px rgba(0,0,0,.28);word-break:break-all}
-.block .sub{margin-top:8px;font-size:12px;opacity:.92;font-weight:500}
+.block .name{font-size:18px;font-weight:800;line-height:1.35;text-shadow:0 2px 6px rgba(0,0,0,.4);word-break:break-all}
+.block .sub{margin-top:8px;font-size:12px;opacity:.92;font-weight:500;text-shadow:0 1px 4px rgba(0,0,0,.4)}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .modal.show{display:flex}
 .modal-box{background:#fff;border-radius:18px;padding:24px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
@@ -48,7 +50,7 @@ header p{opacity:.85;font-size:14px}
 <div class="wrap">
   <header>
     <h1>AI 图片小铺</h1>
-    <p>选择分类 → 输入编号和密码 → 立即下载</p>
+    <p>选择大分类 → 选择小分类 → 输入编号和密码下载</p>
   </header>
 
   <div class="search-box">
@@ -129,26 +131,24 @@ function renderTop() {
     return;
   }
   document.getElementById('empty').style.display = 'none';
-  grid.innerHTML = cats.map(c => `
-    <div class="block" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}" data-sub="${c.subCount}">
-      <div class="inner">
-        <div class="name">${escapeHtml(c.name)}</div>
-        <div class="sub">${c.subCount ? c.subCount + ' 个小分类' : c.imageCount + ' 张图'}</div>
+
+  grid.innerHTML = cats.map(c => {
+    const hasCover = !!c.cover;
+    const style = hasCover
+      ? `background-image:url('${c.cover}')`
+      : `--c:${c.color || '#6366f1'}`;
+    return `
+      <div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
+        <div class="inner">
+          <div class="name">${escapeHtml(c.name)}</div>
+          <div class="sub">${c.subCount ? c.subCount + ' 个小分类' : '暂无小分类'}</div>
+        </div>
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
   grid.querySelectorAll('.block').forEach(el => {
-    el.onclick = () => {
-      const id = Number(el.dataset.id);
-      const name = el.dataset.name;
-      const subCount = Number(el.dataset.sub);
-      if (subCount > 0) {
-        openParent(id, name);
-      } else {
-        openModal(id, name);
-      }
-    };
+    el.onclick = () => openParent(Number(el.dataset.id), el.dataset.name);
   });
 }
 
@@ -168,6 +168,13 @@ function renderChildren() {
     (c.name && c.name.toLowerCase().includes(keyword)) ||
     (c.description && c.description.toLowerCase().includes(keyword))
   );
+
+  if (!currentChildren.length) {
+    document.getElementById('empty').style.display = 'block';
+    document.getElementById('empty').textContent = '这个大分类下还没有小分类';
+    grid.innerHTML = '';
+    return;
+  }
   if (!cats.length) {
     document.getElementById('empty').style.display = 'block';
     document.getElementById('empty').textContent = '没有找到相关小分类';
@@ -176,7 +183,7 @@ function renderChildren() {
   }
   document.getElementById('empty').style.display = 'none';
   grid.innerHTML = cats.map(c => `
-    <div class="block" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
+    <div class="block color" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
       <div class="inner">
         <div class="name">${escapeHtml(c.name)}</div>
         <div class="sub">${c.imageCount} 张图 · 点击下载</div>
