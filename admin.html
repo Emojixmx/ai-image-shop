@@ -71,6 +71,9 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
 
     <div class="panel">
       <h2>我的分类</h2>
+      <div class="field" style="margin-bottom:12px">
+        <input id="catSearch" type="text" placeholder="搜索分类名或描述...">
+      </div>
       <div id="catList"></div>
     </div>
 
@@ -121,6 +124,7 @@ let currentCatId = null;
 let currentCatName = '';
 let currentImgId = null;
 let pendingFiles = [];
+let allCategories = [];
 
 async function api(url, opts = {}) {
   const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -202,7 +206,18 @@ $('logoutBtn').onclick = async () => {
 };
 
 async function loadCategories() {
-  const cats = await api('/api/admin/categories');
+  allCategories = await api('/api/admin/categories');
+  renderCategories();
+}
+
+function renderCategories() {
+  const keyword = ($('catSearch').value || '').trim().toLowerCase();
+  const cats = allCategories.filter(c =>
+    !keyword ||
+    (c.name && c.name.toLowerCase().includes(keyword)) ||
+    (c.description && c.description.toLowerCase().includes(keyword))
+  );
+
   $('catList').innerHTML = cats.map(c => `
     <div class="cat-item ${c.id === currentCatId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
       <div>
@@ -213,7 +228,7 @@ async function loadCategories() {
         <button class="btn gray small" data-act="del" data-id="${c.id}">删除</button>
       </div>
     </div>
-  `).join('') || '<div style="color:#6b7280;font-size:14px">还没有分类</div>';
+  `).join('') || `<div style="color:#6b7280;font-size:14px">${allCategories.length ? '没有找到相关分类' : '还没有分类'}</div>`;
 
   $('catList').querySelectorAll('.cat-item').forEach(el => {
     el.onclick = e => {
@@ -234,6 +249,8 @@ async function loadCategories() {
     };
   });
 }
+
+$('catSearch').addEventListener('input', renderCategories);
 
 $('createCatBtn').onclick = async () => {
   const name = $('catName').value.trim();
@@ -270,14 +287,13 @@ function selectCategory(id, name) {
   pendingFiles = [];
   renderPending();
   loadImages();
-  loadCategories();
+  renderCategories();
 }
 
 $('fileInput').onchange = () => {
   const files = Array.from($('fileInput').files).sort((a, b) =>
     a.name.localeCompare(b.name, 'zh-CN', { numeric: true })
   );
-  // 选完图自动给每张图生成随机密码
   pendingFiles = files.map(f => ({ file: f, pwd: randomPwd() }));
   renderPending();
 };
@@ -319,7 +335,6 @@ $('randomPwdBtn').onclick = () => {
 
 $('uploadBtn').onclick = async () => {
   if (!currentCatId) return;
-  // 如果某张被清空了，自动补一个随机密码
   pendingFiles.forEach(item => {
     if (!item.pwd.trim()) item.pwd = randomPwd();
   });
