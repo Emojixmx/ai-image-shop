@@ -7,6 +7,8 @@ const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
+app.set('trust proxy', 1);
+
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -44,9 +46,6 @@ app.use(session({
   saveUninitialized: false,
   cookie: { maxAge: 7 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
 }));
-
-// 静态文件改为直接读根目录
-app.use(express.static(__dirname));
 
 const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 20 * 1024 * 1024 } });
 
@@ -139,17 +138,18 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
   const results = [];
   for (let i = 0; i < req.files.length; i++) {
     const file = req.files[i];
-    const pwd = pwdList[i] || 'default123';
+    const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
     maxNum++; maxId++;
     const img = {
       id: maxId, category_id: catId, number: maxNum,
       file_key: file.filename, original_name: file.originalname,
       mime_type: file.mimetype,
       password_hash: await bcrypt.hash(pwd, 10),
+      plain_password: pwd,
       enabled: 1, created_at: new Date().toISOString()
     };
     db.images.push(img);
-    results.push({ id: img.id, number: img.number, original_name: img.original_name });
+    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd });
   }
   saveDB(db);
   res.json({ ok: true, images: results });
@@ -161,7 +161,13 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
   res.json(db.images
     .filter(i => i.category_id === catId)
     .sort((a, b) => a.number - b.number)
-    .map(i => ({ id: i.id, number: i.number, original_name: i.original_name, enabled: i.enabled })));
+    .map(i => ({
+      id: i.id,
+      number: i.number,
+      original_name: i.original_name,
+      enabled: i.enabled,
+      plain_password: i.plain_password || ''
+    })));
 });
 
 app.put('/api/admin/images/:id/password', requireAdmin, async (req, res) => {
@@ -171,6 +177,7 @@ app.put('/api/admin/images/:id/password', requireAdmin, async (req, res) => {
   const img = db.images.find(i => i.id === Number(req.params.id));
   if (!img) return res.status(404).json({ error: '图片不存在' });
   img.password_hash = await bcrypt.hash(password, 10);
+  img.plain_password = password;
   saveDB(db);
   res.json({ ok: true });
 });
@@ -221,7 +228,9 @@ app.post('/api/download', async (req, res) => {
   res.download(filePath, `图片-${number}${ext}`);
 });
 
+// ---- 页面（不再把根目录整个公开）----
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 app.listen(PORT, () => console.log(`运行在 http://localhost:${PORT}`));
