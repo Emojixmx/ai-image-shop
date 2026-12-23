@@ -18,6 +18,7 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 .field input,.field textarea,.field select{width:100%;padding:9px 11px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;outline:none;background:#fff}
 .field input:focus{border-color:#6366f1}
 .btn{padding:9px 14px;border:none;border-radius:10px;background:#6366f1;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:not-allowed}
 .btn:hover{background:#4f46e5}
 .btn.gray{background:#e5e7eb;color:#374151}
 .btn.danger{background:#ef4444}
@@ -39,7 +40,7 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:8px;border-bottom:1px solid #f0f0f0;text-align:left;vertical-align:middle}
 th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
-.msg{font-size:13px;margin-top:6px;min-height:18px}
+.msg{font-size:13px;margin-top:6px;min-height:18px;white-space:pre-wrap}
 .msg.ok{color:#059669}.msg.err{color:#dc2626}
 .item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #eee;border-radius:12px;margin-bottom:8px;cursor:pointer;transition:.2s}
 .item:hover{border-color:#6366f1;background:#fafaff}
@@ -133,7 +134,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
       <button id="navWatermarks">水印组合</button>
     </div>
 
-    <!-- 订单核验 -->
     <div id="viewOrders">
       <div class="panel">
         <div class="sub-title" style="margin-top:0">
@@ -144,7 +144,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
       </div>
     </div>
 
-    <!-- 分类与图片 -->
     <div id="viewCats" style="display:none">
       <div class="panel">
         <h2>① 新建大分类（如：垫图、漫截）</h2>
@@ -229,7 +228,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
       </div>
     </div>
 
-    <!-- 水印组合 -->
     <div id="viewWatermarks" style="display:none">
       <div class="panel">
         <h2>① 上传水印图片</h2>
@@ -282,7 +280,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
   </div>
 </div>
 
-<!-- 个人设置 -->
 <div class="modal" id="profileModal">
   <div class="modal-box">
     <h2 style="margin-bottom:12px">个人设置</h2>
@@ -312,7 +309,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
   </div>
 </div>
 
-<!-- 编辑分类 -->
 <div class="modal" id="editCatModal">
   <div class="modal-box">
     <h2 style="margin-bottom:12px">编辑分类</h2>
@@ -344,7 +340,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
   </div>
 </div>
 
-<!-- 改图密码 -->
 <div class="modal" id="pwdModal">
   <div class="modal-box">
     <h2 style="margin-bottom:12px">修改下载密码</h2>
@@ -356,7 +351,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
   </div>
 </div>
 
-<!-- 发货文案 -->
 <div class="modal" id="deliverModal">
   <div class="modal-box">
     <h2 style="margin-bottom:10px">已确认收款，已自动下架</h2>
@@ -371,7 +365,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
   </div>
 </div>
 
-<!-- 查看截图 -->
 <div class="modal" id="imgViewerModal">
   <div class="modal-box" style="max-width:620px;text-align:center">
     <img id="viewerImg" style="max-width:100%;border-radius:10px" alt="">
@@ -379,7 +372,6 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
   </div>
 </div>
 
-<!-- 裁剪 -->
 <div class="modal" id="cropModal">
   <div class="modal-box">
     <h2 id="cropTitle" style="margin-bottom:6px">裁剪正方形</h2>
@@ -848,7 +840,6 @@ function renderCombos() {
     </div>
   `).join('');
 
-  // 选择组合/图层
   $('comboList').querySelectorAll('[data-combo-card]').forEach(card => {
     card.onclick = e => {
       const ci = Number(card.dataset.comboCard);
@@ -865,7 +856,6 @@ function renderCombos() {
     };
   });
 
-  // 组合名
   $('comboList').querySelectorAll('[data-combo-name]').forEach(inp => {
     inp.oninput = () => {
       combos[Number(inp.dataset.comboName)].name = inp.value;
@@ -874,7 +864,6 @@ function renderCombos() {
     };
   });
 
-  // 添加图层
   $('comboList').querySelectorAll('[data-combo-add]').forEach(sel => {
     sel.onchange = e => {
       e.stopPropagation();
@@ -891,7 +880,6 @@ function renderCombos() {
     };
   });
 
-  // 删组合
   $('comboList').querySelectorAll('[data-combo-del]').forEach(btn => {
     btn.onclick = e => {
       e.stopPropagation();
@@ -904,7 +892,6 @@ function renderCombos() {
     };
   });
 
-  // 删图层
   $('comboList').querySelectorAll('[data-item-del]').forEach(btn => {
     btn.onclick = e => {
       e.stopPropagation();
@@ -918,7 +905,6 @@ function renderCombos() {
     };
   });
 
-  // 九宫格对齐
   $('comboList').querySelectorAll('[data-align]').forEach(btn => {
     btn.onclick = e => {
       e.stopPropagation();
@@ -939,7 +925,6 @@ function renderCombos() {
     };
   });
 
-  // 参数输入
   $('comboList').querySelectorAll('[data-item-prop]').forEach(el => {
     const handler = () => {
       const [ci, ii, prop] = el.dataset.itemProp.split(':');
@@ -1108,12 +1093,10 @@ function drawGuides(ctx, w, h) {
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 1;
   ctx.setLineDash([6, 6]);
-  // 九宫格线
   [1 / 3, 1 / 2, 2 / 3].forEach(r => {
     ctx.beginPath(); ctx.moveTo(w * r, 0); ctx.lineTo(w * r, h); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, h * r); ctx.lineTo(w, h * r); ctx.stroke();
   });
-  // 九宫格点
   ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
   [0, 0.5, 1].forEach(rx => {
@@ -1161,7 +1144,6 @@ function renderWmPreview() {
   $('previewComboName').textContent = combo ? ('当前预览：' + combo.name) : '暂无组合';
 }
 
-// 预览底图设置
 $('previewBgSelect').onchange = () => {
   previewBgMode = $('previewBgSelect').value;
   $('previewBgFile').style.display = previewBgMode === 'custom' ? 'inline-block' : 'none';
@@ -1179,7 +1161,6 @@ $('previewBgFile').onchange = () => {
   reader.readAsDataURL(f);
 };
 
-// 预览画布拖动当前选中的图层
 let previewDrag = null;
 function snapVal(v) {
   v = Math.max(0, Math.min(100, v));
@@ -1215,7 +1196,6 @@ wmCanvas.addEventListener('pointermove', e => {
   item.x = snapVal(previewDrag.origX + dxPct);
   item.y = snapVal(previewDrag.origY + dyPct);
 
-  // 同步输入框
   const row = $('comboList').querySelector(`[data-layer-card="${activeComboIndex}:${activeLayerIndex}"]`);
   if (row) {
     const inpX = row.querySelector(`[data-item-prop="${activeComboIndex}:${activeLayerIndex}:x"]`);
@@ -1443,7 +1423,7 @@ $('saveEditCatBtn').onclick = async () => {
   } catch (e) { $('editCatMsg').textContent = e.message; $('editCatMsg').className = 'msg err'; }
 };
 
-// ---- 图片上传 & 水印切换 ----
+// ---- 图片上传 & 自动分批 ----
 function selectSub(id, name) {
   currentTargetId = id; currentTargetName = name;
   $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`;
@@ -1459,6 +1439,7 @@ $('fileInput').onchange = () => {
   pendingFiles = files.map(f => ({ file: f, pwd: randomPwd() }));
   renderPending();
 };
+
 function renderPending() {
   const table = $('pendingTable'), btn = $('uploadBtn'), randomBtn = $('randomPwdBtn');
   if (!pendingFiles.length) {
@@ -1474,48 +1455,10 @@ function renderPending() {
     inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; };
   });
 }
+
 $('randomPwdBtn').onclick = () => {
   pendingFiles.forEach(item => item.pwd = randomPwd());
   renderPending();
-};
-$('uploadBtn').onclick = async () => {
-  if (!currentTargetId) return;
-  pendingFiles.forEach(item => { if (!item.pwd.trim()) item.pwd = randomPwd(); });
-  renderPending();
-
-  const comboId = $('uploadComboSelect').value;
-  const previews = [];
-  $('uploadMsg').textContent = '正在生成带水印预览图……'; $('uploadMsg').className = 'msg';
-
-  for (const item of pendingFiles) {
-    const objUrl = URL.createObjectURL(item.file);
-    try {
-      const dataUrl = await renderPreviewDataUrl(objUrl, comboId, 800);
-      previews.push(dataUrl);
-    } catch (e) {
-      previews.push('');
-    } finally {
-      URL.revokeObjectURL(objUrl);
-    }
-  }
-
-  const fd = new FormData();
-  fd.append('categoryId', currentTargetId);
-  fd.append('passwords', JSON.stringify(pendingFiles.map(x => x.pwd.trim())));
-  fd.append('previews', JSON.stringify(previews));
-  fd.append('watermarkComboIds', JSON.stringify(pendingFiles.map(() => comboId || '')));
-  pendingFiles.forEach(item => fd.append('files', item.file));
-
-  $('uploadMsg').textContent = '正在上传原图……';
-  try {
-    const r = await fetch('/api/admin/images/upload', { method: 'POST', body: fd });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || '上传失败');
-    $('uploadMsg').textContent = `成功上传 ${d.images.length} 张，编号 ${d.images[0].number} 到 ${d.images[d.images.length - 1].number}`;
-    $('uploadMsg').className = 'msg ok';
-    pendingFiles = []; $('fileInput').value = ''; renderPending();
-    loadImages(); loadCategories();
-  } catch (e) { $('uploadMsg').textContent = e.message; $('uploadMsg').className = 'msg err'; }
 };
 
 async function loadRawAsImage(imgId) {
@@ -1529,6 +1472,121 @@ async function loadRawAsImage(imgId) {
     URL.revokeObjectURL(objUrl);
   }
 }
+
+async function uploadOneBatch(batch, comboId, onStatus) {
+  const previews = [];
+  for (const item of batch) {
+    if (onStatus) onStatus(`正在生成预览图：${item.file.name}`);
+    const objUrl = URL.createObjectURL(item.file);
+    try {
+      const dataUrl = await renderPreviewDataUrl(objUrl, comboId, 800);
+      previews.push(dataUrl);
+    } catch (e) {
+      previews.push('');
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
+  const fd = new FormData();
+  fd.append('categoryId', currentTargetId);
+  fd.append('passwords', JSON.stringify(batch.map(x => x.pwd.trim())));
+  fd.append('previews', JSON.stringify(previews));
+  fd.append('watermarkComboIds', JSON.stringify(batch.map(() => comboId || '')));
+  batch.forEach(item => fd.append('files', item.file));
+
+  let r;
+  try {
+    r = await fetch('/api/admin/images/upload', { method: 'POST', body: fd });
+  } catch (netErr) {
+    return { successItems: [], errors: batch.map(it => `${it.file.name}：网络异常 ${netErr.message || ''}`) };
+  }
+
+  const text = await r.text();
+  let d = null;
+  try { d = JSON.parse(text); } catch (e) {}
+
+  if (!r.ok || !d || !d.ok) {
+    if (batch.length > 1) {
+      const mid = Math.ceil(batch.length / 2);
+      if (onStatus) onStatus(`这批 ${batch.length} 张被拒绝，自动拆成小批重试…`);
+      const left = await uploadOneBatch(batch.slice(0, mid), comboId, onStatus);
+      const right = await uploadOneBatch(batch.slice(mid), comboId, onStatus);
+      return {
+        successItems: [...left.successItems, ...right.successItems],
+        errors: [...left.errors, ...right.errors]
+      };
+    }
+    const errMsg = (d && d.error)
+      ? d.error
+      : (r.status === 413 ? '单张图片或请求体积超过限制（HTTP 413）' : `上传失败（HTTP ${r.status}）`);
+    return { successItems: [], errors: [`${batch[0].file.name}：${errMsg}`] };
+  }
+
+  return { successItems: batch, errors: [] };
+}
+
+$('uploadBtn').onclick = async () => {
+  if (!currentTargetId) return;
+  const btn = $('uploadBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+
+  pendingFiles.forEach(item => { if (!item.pwd.trim()) item.pwd = randomPwd(); });
+  renderPending();
+
+  const comboId = $('uploadComboSelect').value;
+  const BATCH_SIZE = 3;
+  const total = pendingFiles.length;
+  let successCount = 0;
+  const allErrors = [];
+
+  $('uploadMsg').textContent = `共 ${total} 张，系统会自动分批上传，不用你手动选，请稍等…`;
+  $('uploadMsg').className = 'msg';
+
+  try {
+    const queue = pendingFiles.slice();
+    const chunks = [];
+    for (let i = 0; i < queue.length; i += BATCH_SIZE) {
+      chunks.push(queue.slice(i, i + BATCH_SIZE));
+    }
+
+    for (let i = 0; i < chunks.length; i++) {
+      $('uploadMsg').textContent = `自动分批上传中：已成功 ${successCount}/${total}，正在传第 ${i + 1}/${chunks.length} 批…`;
+      const res = await uploadOneBatch(chunks[i], comboId, statusText => {
+        $('uploadMsg').textContent = `自动分批上传中（已成功 ${successCount}/${total}）：${statusText}`;
+      });
+      if (res.successItems.length) {
+        successCount += res.successItems.length;
+        pendingFiles = pendingFiles.filter(item => !res.successItems.includes(item));
+        renderPending();
+      }
+      if (res.errors.length) {
+        allErrors.push(...res.errors);
+      }
+    }
+
+    if (allErrors.length) {
+      $('uploadMsg').textContent = `上传完成：成功 ${successCount} 张，失败 ${allErrors.length} 张。\n失败原因：\n` + allErrors.join('\n');
+      $('uploadMsg').className = 'msg err';
+    } else {
+      $('uploadMsg').textContent = `全部上传完成，共成功 ${successCount} 张。`;
+      $('uploadMsg').className = 'msg ok';
+      pendingFiles = [];
+      $('fileInput').value = '';
+      renderPending();
+    }
+    loadImages();
+    loadCategories();
+  } catch (e) {
+    $('uploadMsg').textContent = '上传中断：' + e.message;
+    $('uploadMsg').className = 'msg err';
+    loadImages();
+    loadCategories();
+  } finally {
+    btn.disabled = false;
+  }
+};
 
 async function loadImages() {
   if (!currentTargetId) { $('imgTbody').innerHTML = ''; return; }
