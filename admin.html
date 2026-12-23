@@ -61,17 +61,24 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 .cover-preview{width:50px;height:50px;border-radius:10px;background:#e5e7eb;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:11px;color:#6b7280}
 .cover-preview img{width:100%;height:100%;object-fit:cover}
 .wm-thumb{width:42px;height:42px;object-fit:contain;background:#f3f4f6;border-radius:8px;border:1px solid #e5e7eb}
-.order-card{border:1px solid #eee;border-radius:12px;padding:12px;margin-bottom:10px}
+.order-card{border:1px solid #eee;border-radius:12px;padding:12px;margin-bottom:10px;transition:.2s}
+.order-card.active-combo{border-color:#6366f1;background:#fafaff}
 .order-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .badge{padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
 .badge.pending{background:#fef3c7;color:#92400e}
 .badge.confirmed{background:#d1fae5;color:#065f46}
 .badge.rejected{background:#fee2e2;color:#991b1b}
 .order-shot{max-width:110px;max-height:110px;border-radius:8px;border:1px solid #e5e7eb;cursor:pointer;object-fit:cover;margin-top:6px}
-.layer-row{border-top:1px dashed #eee;padding:8px 0;font-size:12px}
+.layer-row{border-top:1px dashed #eee;padding:8px 0;font-size:12px;transition:.15s}
+.layer-row.active-layer{background:#eef2ff;border-radius:8px;padding:8px 6px}
 .layer-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:6px}
 .layer-grid label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#6b7280}
 .layer-grid input,.layer-grid select{width:100%;padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px}
+.align-pad{display:grid;grid-template-columns:repeat(3,24px);gap:2px}
+.align-pad button{padding:2px 0;font-size:11px;border:1px solid #d1d5db;background:#fff;border-radius:4px;cursor:pointer;line-height:1.2;color:#374151}
+.align-pad button:hover{background:#6366f1;color:#fff;border-color:#6366f1}
+#wmPreviewCanvas{width:360px;max-width:100%;height:auto;aspect-ratio:4/3;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);touch-action:none;cursor:grab;background:#111827}
+.preview-panel{background:#f8fafc;border:1px solid #e5e7eb}
 #cropModal{z-index:60}
 .crop-stage{display:flex;justify-content:center;margin:10px 0}
 #cropCanvas{width:240px;height:240px;border-radius:12px;background:#111827;touch-action:none;cursor:grab}
@@ -235,8 +242,32 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
         <div id="wmList" style="margin-top:10px"></div>
       </div>
 
+      <div class="panel preview-panel">
+        <div class="sub-title" style="margin-top:0">
+          <span style="font-weight:700;color:#111827">实时预览（点下方组合/图层即可切换预览）</span>
+          <span id="previewComboName" style="color:#4f46e5;font-weight:700"></span>
+        </div>
+        <div class="row" style="margin-bottom:8px">
+          <label style="font-size:12px;color:#4b5563">
+            预览底图：
+            <select id="previewBgSelect" style="width:auto;min-width:130px;padding:5px 8px;border:1px solid #d1d5db;border-radius:8px;font-size:12px">
+              <option value="gradient">彩色渐变（默认）</option>
+              <option value="light">浅色背景</option>
+              <option value="dark">深色背景</option>
+              <option value="checker">透明棋盘格</option>
+              <option value="custom">自选测试图</option>
+            </select>
+          </label>
+          <input type="file" id="previewBgFile" accept="image/*" style="display:none;max-width:180px">
+          <span style="font-size:12px;color:#6b7280">可直接在预览图上拖动选中的水印，自动吸附中线/边缘</span>
+        </div>
+        <div style="display:flex;justify-content:center">
+          <canvas id="wmPreviewCanvas" width="720" height="540"></canvas>
+        </div>
+      </div>
+
       <div class="panel">
-        <h2>② 新建水印组合（可叠多张，每层可设混合模式）</h2>
+        <h2>② 水印组合（可叠多张，支持混合模式与九宫格对齐）</h2>
         <div class="row" style="margin-bottom:8px">
           <input id="comboNameInput" placeholder="组合名，例如：组合一">
           <button class="btn" id="addComboBtn">新建组合</button>
@@ -383,6 +414,13 @@ let editCatColor = '#6366f1';
 let currentImages = [];
 let watermarks = [];
 let combos = [];
+
+let activeComboIndex = 0;
+let activeLayerIndex = 0;
+let previewBgMode = 'gradient';
+let previewBgImg = null;
+let previewTimer = null;
+const wmImgCache = {};
 
 const BLEND_MODES = [
   { value: 'source-over', label: '正常' },
@@ -579,6 +617,7 @@ function switchMain(name) {
   $('viewCats').style.display = name === 'cats' ? 'block' : 'none';
   $('viewWatermarks').style.display = name === 'watermarks' ? 'block' : 'none';
   if (name === 'orders') loadOrders();
+  if (name === 'watermarks') renderWmPreview();
 }
 
 // ---- 个人设置 ----
@@ -632,6 +671,24 @@ function compressToDataUrl(file, maxDim, quality) {
     reader.readAsDataURL(file);
   });
 }
+function compressWmPng(file, maxDim = 500) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 $('saveProfileBtn').onclick = async () => {
   try {
     const payload = { username: $('profileUsername').value.trim(), avatar: avatarData, payment_qr: qrData };
@@ -655,12 +712,20 @@ async function loadWatermarks() {
     if (!Array.isArray(c.items)) c.items = [];
     c.items.forEach(it => {
       if (!it.blendMode) it.blendMode = 'source-over';
+      if (it.x === undefined) it.x = 50;
+      if (it.y === undefined) it.y = 50;
+      if (it.scale === undefined) it.scale = 35;
+      if (it.opacity === undefined) it.opacity = 0.55;
+      if (it.rotate === undefined) it.rotate = 0;
     });
   });
+  if (!combos[activeComboIndex] && combos.length) activeComboIndex = 0;
   renderWmList();
   renderCombos();
   renderComboSelects();
+  schedulePreview();
 }
+
 function renderComboSelects() {
   const opts = `<option value="">无水印</option>` + combos.map(c =>
     `<option value="${c.id}">${escapeHtml(c.name)}</option>`
@@ -672,6 +737,7 @@ function renderComboSelects() {
   if ([...up.options].some(o => o.value === upVal)) up.value = upVal;
   if ([...batch.options].some(o => o.value === batchVal)) batch.value = batchVal;
 }
+
 function renderWmList() {
   $('wmList').innerHTML = watermarks.map((w, idx) => `
     <div class="item" style="cursor:default">
@@ -684,7 +750,10 @@ function renderWmList() {
   `).join('') || '<div style="color:#9ca3af;font-size:13px">还没有水印，先上传一张透明底 PNG 或普通图片</div>';
 
   $('wmList').querySelectorAll('[data-wm-name]').forEach(inp => {
-    inp.oninput = () => { watermarks[Number(inp.dataset.wmName)].name = inp.value; renderCombos(); };
+    inp.oninput = () => {
+      watermarks[Number(inp.dataset.wmName)].name = inp.value;
+      renderCombos();
+    };
   });
   $('wmList').querySelectorAll('[data-wm-del]').forEach(btn => {
     btn.onclick = () => {
@@ -693,31 +762,45 @@ function renderWmList() {
       watermarks.splice(idx, 1);
       combos.forEach(c => { c.items = c.items.filter(it => it.watermarkId !== wid); });
       renderWmList(); renderCombos(); renderComboSelects();
+      schedulePreview();
     };
   });
 }
+
 $('addWmBtn').onclick = async () => {
   const f = $('wmFileInput').files[0];
   if (!f) { $('wmMsg').textContent = '请先选水印图片'; $('wmMsg').className = 'msg err'; return; }
   const name = $('wmNameInput').value.trim() || ('水印' + (watermarks.length + 1));
-  const dataUrl = await compressToDataUrl(f, 500, 0.9);
+  const dataUrl = await compressWmPng(f, 500);
   watermarks.push({ id: 'w' + Date.now() + Math.floor(Math.random() * 999), name, dataUrl });
   $('wmNameInput').value = '';
   $('wmFileInput').value = '';
   $('wmMsg').textContent = '已添加，记得点最下面“保存水印设置”'; $('wmMsg').className = 'msg ok';
-  renderWmList();
+  renderWmList(); renderCombos();
+  schedulePreview();
 };
+
 $('addComboBtn').onclick = () => {
   const name = $('comboNameInput').value.trim() || ('组合' + (combos.length + 1));
   combos.push({ id: 'c' + Date.now() + Math.floor(Math.random() * 999), name, items: [] });
   $('comboNameInput').value = '';
+  activeComboIndex = combos.length - 1;
+  activeLayerIndex = 0;
   $('comboMsg').textContent = '组合已新建，往里面添加水印并调参数，最后点“保存水印设置”';
   $('comboMsg').className = 'msg ok';
   renderCombos(); renderComboSelects();
+  schedulePreview();
 };
+
 function renderCombos() {
+  if (!combos.length) {
+    $('comboList').innerHTML = '<div style="color:#9ca3af;font-size:13px">还没有水印组合</div>';
+    return;
+  }
+  if (activeComboIndex === null || !combos[activeComboIndex]) activeComboIndex = 0;
+
   $('comboList').innerHTML = combos.map((c, ci) => `
-    <div class="order-card">
+    <div class="order-card ${ci === activeComboIndex ? 'active-combo' : ''}" data-combo-card="${ci}">
       <div class="row" style="margin-bottom:8px">
         <input type="text" value="${escapeHtml(c.name)}" data-combo-name="${ci}" style="max-width:220px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;font-weight:700">
         <select data-combo-add="${ci}" style="max-width:200px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px">
@@ -730,10 +813,23 @@ function renderCombos() {
         const wm = watermarks.find(w => w.id === it.watermarkId);
         const blend = it.blendMode || 'source-over';
         return `
-          <div class="layer-row">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
-              <span style="font-weight:600">${wm ? escapeHtml(wm.name) : '已删除水印'}</span>
-              <button class="btn gray small" data-item-del="${ci}:${ii}">移除图层</button>
+          <div class="layer-row ${ci === activeComboIndex && ii === activeLayerIndex ? 'active-layer' : ''}" data-layer-card="${ci}:${ii}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px;flex-wrap:wrap">
+              <span style="font-weight:600">${wm ? escapeHtml(wm.name) : '已删除水印'} ${ci === activeComboIndex && ii === activeLayerIndex ? '（当前拖动）' : ''}</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <div class="align-pad" title="九宫格对齐">
+                  <button type="button" data-align="${ci}:${ii}:0:0">↖</button>
+                  <button type="button" data-align="${ci}:${ii}:50:0">↑</button>
+                  <button type="button" data-align="${ci}:${ii}:100:0">↗</button>
+                  <button type="button" data-align="${ci}:${ii}:0:50">←</button>
+                  <button type="button" data-align="${ci}:${ii}:50:50">中</button>
+                  <button type="button" data-align="${ci}:${ii}:100:50">→</button>
+                  <button type="button" data-align="${ci}:${ii}:0:100">↙</button>
+                  <button type="button" data-align="${ci}:${ii}:50:100">↓</button>
+                  <button type="button" data-align="${ci}:${ii}:100:100">↘</button>
+                </div>
+                <button class="btn gray small" data-item-del="${ci}:${ii}">移除图层</button>
+              </div>
             </div>
             <div class="layer-grid">
               <label>横向%<input type="number" value="${it.x}" data-item-prop="${ci}:${ii}:x"></label>
@@ -750,35 +846,100 @@ function renderCombos() {
           </div>`;
       }).join('') : '<div style="font-size:12px;color:#9ca3af">还没有图层，从上面下拉框添加水印</div>'}
     </div>
-  `).join('') || '<div style="color:#9ca3af;font-size:13px">还没有水印组合</div>';
+  `).join('');
 
-  $('comboList').querySelectorAll('[data-combo-name]').forEach(inp => {
-    inp.oninput = () => { combos[Number(inp.dataset.comboName)].name = inp.value; renderComboSelects(); };
+  // 选择组合/图层
+  $('comboList').querySelectorAll('[data-combo-card]').forEach(card => {
+    card.onclick = e => {
+      const ci = Number(card.dataset.comboCard);
+      const layerEl = e.target.closest('[data-layer-card]');
+      activeComboIndex = ci;
+      if (layerEl) {
+        const parts = layerEl.dataset.layerCard.split(':');
+        activeLayerIndex = Number(parts[1]);
+      } else if (activeLayerIndex === null) {
+        activeLayerIndex = 0;
+      }
+      highlightActiveComboLayer();
+      schedulePreview();
+    };
   });
+
+  // 组合名
+  $('comboList').querySelectorAll('[data-combo-name]').forEach(inp => {
+    inp.oninput = () => {
+      combos[Number(inp.dataset.comboName)].name = inp.value;
+      renderComboSelects();
+      schedulePreview();
+    };
+  });
+
+  // 添加图层
   $('comboList').querySelectorAll('[data-combo-add]').forEach(sel => {
-    sel.onchange = () => {
+    sel.onchange = e => {
+      e.stopPropagation();
       const ci = Number(sel.dataset.comboAdd);
       if (!sel.value) return;
       combos[ci].items.push({
         watermarkId: sel.value, x: 50, y: 50, scale: 35, opacity: 0.55, rotate: 0,
         blendMode: 'source-over'
       });
+      activeComboIndex = ci;
+      activeLayerIndex = combos[ci].items.length - 1;
       renderCombos();
+      schedulePreview();
     };
   });
+
+  // 删组合
   $('comboList').querySelectorAll('[data-combo-del]').forEach(btn => {
-    btn.onclick = () => {
-      combos.splice(Number(btn.dataset.comboDel), 1);
+    btn.onclick = e => {
+      e.stopPropagation();
+      const ci = Number(btn.dataset.comboDel);
+      combos.splice(ci, 1);
+      if (activeComboIndex >= combos.length) activeComboIndex = Math.max(0, combos.length - 1);
+      activeLayerIndex = 0;
       renderCombos(); renderComboSelects();
+      schedulePreview();
     };
   });
+
+  // 删图层
   $('comboList').querySelectorAll('[data-item-del]').forEach(btn => {
-    btn.onclick = () => {
+    btn.onclick = e => {
+      e.stopPropagation();
       const [ci, ii] = btn.dataset.itemDel.split(':').map(Number);
       combos[ci].items.splice(ii, 1);
+      if (activeComboIndex === ci && activeLayerIndex >= combos[ci].items.length) {
+        activeLayerIndex = Math.max(0, combos[ci].items.length - 1);
+      }
       renderCombos();
+      schedulePreview();
     };
   });
+
+  // 九宫格对齐
+  $('comboList').querySelectorAll('[data-align]').forEach(btn => {
+    btn.onclick = e => {
+      e.stopPropagation();
+      const [ci, ii, xs, ys] = btn.dataset.align.split(':').map(Number);
+      const item = combos[ci] && combos[ci].items[ii];
+      if (!item) return;
+      item.x = xs;
+      item.y = ys;
+      activeComboIndex = ci;
+      activeLayerIndex = ii;
+      const row = btn.closest('[data-layer-card]');
+      const inpX = row.querySelector(`[data-item-prop="${ci}:${ii}:x"]`);
+      const inpY = row.querySelector(`[data-item-prop="${ci}:${ii}:y"]`);
+      if (inpX) inpX.value = xs;
+      if (inpY) inpY.value = ys;
+      highlightActiveComboLayer();
+      schedulePreview();
+    };
+  });
+
+  // 参数输入
   $('comboList').querySelectorAll('[data-item-prop]').forEach(el => {
     const handler = () => {
       const [ci, ii, prop] = el.dataset.itemProp.split(':');
@@ -789,11 +950,26 @@ function renderCombos() {
         const val = parseFloat(el.value);
         if (!isNaN(val)) item[prop] = val;
       }
+      activeComboIndex = Number(ci);
+      activeLayerIndex = Number(ii);
+      highlightActiveComboLayer();
+      schedulePreview();
     };
     el.onchange = handler;
     if (el.tagName === 'INPUT') el.oninput = handler;
   });
 }
+
+function highlightActiveComboLayer() {
+  $('comboList').querySelectorAll('[data-combo-card]').forEach(card => {
+    card.classList.toggle('active-combo', Number(card.dataset.comboCard) === activeComboIndex);
+  });
+  $('comboList').querySelectorAll('[data-layer-card]').forEach(el => {
+    const [ci, ii] = el.dataset.layerCard.split(':').map(Number);
+    el.classList.toggle('active-layer', ci === activeComboIndex && ii === activeLayerIndex);
+  });
+}
+
 $('saveWmConfigBtn').onclick = async () => {
   try {
     await api('/api/admin/watermarks', {
@@ -804,7 +980,7 @@ $('saveWmConfigBtn').onclick = async () => {
   } catch (e) { $('comboMsg').textContent = e.message; $('comboMsg').className = 'msg err'; }
 };
 
-// 客户端生成带水印预览（带混合模式）
+// ---- 水印绘制与实时预览 ----
 function loadImg(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -813,6 +989,44 @@ function loadImg(src) {
     img.src = src;
   });
 }
+
+function getWmImgSync(wm) {
+  const src = wm.dataUrl || wm.url;
+  if (!src) return null;
+  const key = wm.id + '_' + src.length;
+  if (wmImgCache[key]) {
+    return wmImgCache[key].complete ? wmImgCache[key] : null;
+  }
+  const img = new Image();
+  img.onload = () => {
+    wmImgCache[key] = img;
+    schedulePreview();
+  };
+  img.src = src;
+  wmImgCache[key] = img;
+  return img.complete ? img : null;
+}
+
+function drawWmComboSync(ctx, w, h, combo) {
+  if (!combo || !combo.items) return;
+  for (const it of combo.items) {
+    const wm = watermarks.find(x => x.id === it.watermarkId);
+    if (!wm) continue;
+    const wmImg = getWmImgSync(wm);
+    if (!wmImg) continue;
+    const targetW = w * (Number(it.scale) || 35) / 100;
+    const ratio = wmImg.height / wmImg.width;
+    const targetH = targetW * ratio;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5));
+    ctx.globalCompositeOperation = it.blendMode || 'source-over';
+    ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100);
+    ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180);
+    ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH);
+    ctx.restore();
+  }
+}
+
 async function renderPreviewDataUrl(source, comboId, maxDim = 800) {
   const img = (source instanceof HTMLImageElement) ? source : await loadImg(source);
   const scale0 = Math.min(1, maxDim / Math.max(img.width, img.height));
@@ -828,8 +1042,10 @@ async function renderPreviewDataUrl(source, comboId, maxDim = 800) {
     for (const it of combo.items) {
       const wm = watermarks.find(x => x.id === it.watermarkId);
       if (!wm) continue;
+      const src = wm.dataUrl || wm.url;
+      if (!src) continue;
       try {
-        const wmImg = await loadImg(wm.dataUrl);
+        const wmImg = await loadImg(src);
         const targetW = w * (Number(it.scale) || 35) / 100;
         const ratio = wmImg.height / wmImg.width;
         const targetH = targetW * ratio;
@@ -846,18 +1062,171 @@ async function renderPreviewDataUrl(source, comboId, maxDim = 800) {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-async function loadRawAsImage(imgId) {
-  const r = await fetch('/api/admin/images/' + imgId + '/raw');
-  if (!r.ok) throw new Error('读取原图失败');
-  const blob = await r.blob();
-  const objUrl = URL.createObjectURL(blob);
-  try {
-    const img = await loadImg(objUrl);
-    return img;
-  } finally {
-    URL.revokeObjectURL(objUrl);
+function schedulePreview() {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    previewTimer = null;
+    renderWmPreview();
+  }, 50);
+}
+
+function drawPreviewBgSync(ctx, w, h) {
+  if (previewBgMode === 'gradient') {
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#667eea');
+    g.addColorStop(0.55, '#f472b6');
+    g.addColorStop(1, '#f59e0b');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  } else if (previewBgMode === 'light') {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, h);
+  } else if (previewBgMode === 'dark') {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, w, h);
+  } else if (previewBgMode === 'checker') {
+    const size = 24;
+    for (let y = 0; y < h; y += size) {
+      for (let x = 0; x < w; x += size) {
+        ctx.fillStyle = ((x / size + y / size) % 2 === 0) ? '#e5e7eb' : '#ffffff';
+        ctx.fillRect(x, y, size, size);
+      }
+    }
+  } else if (previewBgMode === 'custom' && previewBgImg) {
+    const img = previewBgImg;
+    const scale = Math.max(w / img.width, h / img.height);
+    const dw = img.width * scale, dh = img.height * scale;
+    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  } else {
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, w, h);
   }
 }
+
+function drawGuides(ctx, w, h) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6, 6]);
+  // 九宫格线
+  [1 / 3, 1 / 2, 2 / 3].forEach(r => {
+    ctx.beginPath(); ctx.moveTo(w * r, 0); ctx.lineTo(w * r, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, h * r); ctx.lineTo(w, h * r); ctx.stroke();
+  });
+  // 九宫格点
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  [0, 0.5, 1].forEach(rx => {
+    [0, 0.5, 1].forEach(ry => {
+      ctx.beginPath();
+      ctx.arc(w * rx, h * ry, 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  });
+  ctx.restore();
+}
+
+function drawLayerIndicator(ctx, w, h, it) {
+  if (!it) return;
+  const x = w * (Number(it.x) || 50) / 100;
+  const y = h * (Number(it.y) || 50) / 100;
+  ctx.save();
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, 10, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y);
+  ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderWmPreview() {
+  const canvas = $('wmPreviewCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  drawPreviewBgSync(ctx, w, h);
+  drawGuides(ctx, w, h);
+
+  const combo = combos[activeComboIndex];
+  if (combo) {
+    drawWmComboSync(ctx, w, h, combo);
+    const item = combo.items && combo.items[activeLayerIndex];
+    if (item) drawLayerIndicator(ctx, w, h, item);
+  }
+  $('previewComboName').textContent = combo ? ('当前预览：' + combo.name) : '暂无组合';
+}
+
+// 预览底图设置
+$('previewBgSelect').onchange = () => {
+  previewBgMode = $('previewBgSelect').value;
+  $('previewBgFile').style.display = previewBgMode === 'custom' ? 'inline-block' : 'none';
+  renderWmPreview();
+};
+$('previewBgFile').onchange = () => {
+  const f = $('previewBgFile').files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => { previewBgImg = img; renderWmPreview(); };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(f);
+};
+
+// 预览画布拖动当前选中的图层
+let previewDrag = null;
+function snapVal(v) {
+  v = Math.max(0, Math.min(100, v));
+  const targets = [0, 50, 100];
+  for (const t of targets) {
+    if (Math.abs(v - t) <= 1.5) return t;
+  }
+  return Math.round(v * 10) / 10;
+}
+const wmCanvas = $('wmPreviewCanvas');
+wmCanvas.addEventListener('pointerdown', e => {
+  const combo = combos[activeComboIndex];
+  if (!combo || !combo.items || !combo.items.length) return;
+  if (activeLayerIndex === null || !combo.items[activeLayerIndex]) activeLayerIndex = 0;
+  const item = combo.items[activeLayerIndex];
+  const rect = wmCanvas.getBoundingClientRect();
+  previewDrag = {
+    startX: e.clientX,
+    startY: e.clientY,
+    origX: Number(item.x) || 50,
+    origY: Number(item.y) || 50,
+    rect
+  };
+  try { wmCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+});
+wmCanvas.addEventListener('pointermove', e => {
+  if (!previewDrag) return;
+  const combo = combos[activeComboIndex];
+  if (!combo || !combo.items || !combo.items[activeLayerIndex]) return;
+  const item = combo.items[activeLayerIndex];
+  const dxPct = (e.clientX - previewDrag.startX) / previewDrag.rect.width * 100;
+  const dyPct = (e.clientY - previewDrag.startY) / previewDrag.rect.height * 100;
+  item.x = snapVal(previewDrag.origX + dxPct);
+  item.y = snapVal(previewDrag.origY + dyPct);
+
+  // 同步输入框
+  const row = $('comboList').querySelector(`[data-layer-card="${activeComboIndex}:${activeLayerIndex}"]`);
+  if (row) {
+    const inpX = row.querySelector(`[data-item-prop="${activeComboIndex}:${activeLayerIndex}:x"]`);
+    const inpY = row.querySelector(`[data-item-prop="${activeComboIndex}:${activeLayerIndex}:y"]`);
+    if (inpX) inpX.value = item.x;
+    if (inpY) inpY.value = item.y;
+  }
+  renderWmPreview();
+});
+wmCanvas.addEventListener('pointerup', () => { previewDrag = null; });
+wmCanvas.addEventListener('pointercancel', () => { previewDrag = null; });
 
 // ---- 分类 ----
 async function loadCategories() {
@@ -1148,6 +1517,18 @@ $('uploadBtn').onclick = async () => {
     loadImages(); loadCategories();
   } catch (e) { $('uploadMsg').textContent = e.message; $('uploadMsg').className = 'msg err'; }
 };
+
+async function loadRawAsImage(imgId) {
+  const r = await fetch('/api/admin/images/' + imgId + '/raw');
+  if (!r.ok) throw new Error('读取原图失败');
+  const blob = await r.blob();
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    return await loadImg(objUrl);
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
 
 async function loadImages() {
   if (!currentTargetId) { $('imgTbody').innerHTML = ''; return; }
