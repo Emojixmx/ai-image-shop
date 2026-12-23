@@ -7,62 +7,75 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#f3f4f6;color:#1f2937;min-height:100vh}
-.wrap{max-width:1000px;margin:0 auto;padding:20px 14px 40px}
-.auth{max-width:380px;margin:50px auto;background:#fff;border-radius:16px;padding:26px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.wrap{max-width:1060px;margin:0 auto;padding:16px 12px 50px}
+.auth{max-width:380px;margin:46px auto;background:#fff;border-radius:16px;padding:26px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
 .auth h1{font-size:22px;margin-bottom:16px;text-align:center}
 .tabs{display:flex;background:#f3f4f6;border-radius:10px;padding:4px;margin-bottom:16px}
 .tabs button{flex:1;padding:9px;border:none;background:transparent;border-radius:8px;font-size:14px;cursor:pointer;color:#6b7280}
 .tabs button.active{background:#fff;color:#111827;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.06)}
 .field{margin-bottom:12px}
 .field label{display:block;font-size:13px;color:#4b5563;margin-bottom:6px}
-.field input,.field textarea,.field select{width:100%;padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;outline:none}
+.field input,.field textarea,.field select{width:100%;padding:9px 11px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;outline:none;background:#fff}
 .field input:focus{border-color:#6366f1}
-.btn{padding:10px 16px;border:none;border-radius:10px;background:#6366f1;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.btn{padding:9px 14px;border:none;border-radius:10px;background:#6366f1;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
 .btn:hover{background:#4f46e5}
 .btn.gray{background:#e5e7eb;color:#374151}
 .btn.danger{background:#ef4444}
-.btn.small{padding:6px 10px;font-size:13px}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px;background:#fff;padding:12px 16px;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.05)}
-.user-box{display:flex;align-items:center;gap:10px}
-.avatar{width:40px;height:40px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;overflow:hidden;font-weight:700;color:#4b5563;flex-shrink:0}
+.btn.small{padding:5px 9px;font-size:12px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;background:#fff;padding:12px 14px;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.05);flex-wrap:wrap}
+.user-box{display:flex;align-items:center;gap:10px;min-width:0}
+.avatar{width:42px;height:42px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;overflow:hidden;font-weight:700;color:#4b5563;flex-shrink:0}
 .avatar img{width:100%;height:100%;object-fit:cover}
-.panel{background:#fff;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 4px 14px rgba(0,0,0,.05)}
+.shop-id-badge{background:#eef2ff;color:#3730a3;padding:5px 10px;border-radius:999px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.shop-id-badge button{border:none;background:#6366f1;color:#fff;border-radius:6px;padding:3px 7px;font-size:11px;cursor:pointer}
+.main-tabs{display:flex;gap:8px;margin-bottom:14px;overflow-x:auto;padding-bottom:2px}
+.main-tabs button{white-space:nowrap;padding:10px 16px;border:none;border-radius:12px;background:#fff;color:#4b5563;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.main-tabs button.active{background:#6366f1;color:#fff}
+.panel{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 4px 14px rgba(0,0,0,.05)}
 .panel h2{font-size:16px;margin-bottom:12px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.row input,.row select{flex:1;min-width:130px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row input,.row select{flex:1;min-width:120px}
 .table-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:8px;border-bottom:1px solid #f0f0f0;text-align:left;vertical-align:middle}
-th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
-.msg{font-size:13px;margin-top:8px;min-height:18px}
+th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
+.msg{font-size:13px;margin-top:6px;min-height:18px}
 .msg.ok{color:#059669}.msg.err{color:#dc2626}
-.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid #eee;border-radius:12px;margin-bottom:8px;cursor:pointer;transition:.2s}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #eee;border-radius:12px;margin-bottom:8px;cursor:pointer;transition:.2s}
 .item:hover{border-color:#6366f1;background:#fafaff}
 .item.active{border-color:#6366f1;background:#eef2ff}
-.item .left{display:flex;align-items:center;gap:10px;min-width:0}
+.item .left{display:flex;align-items:center;gap:8px;min-width:0}
 .color-dot{width:16px;height:16px;border-radius:5px;flex-shrink:0}
-.cover-thumb{width:46px;height:46px;border-radius:10px;object-fit:cover;flex-shrink:0;background:#e5e7eb;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6b7280;overflow:hidden}
+.cover-thumb{width:42px;height:42px;border-radius:9px;object-fit:cover;flex-shrink:0;background:#e5e7eb;display:flex;align-items:center;justify-content:center;font-size:11px;color:#6b7280;overflow:hidden}
 .cover-thumb img{width:100%;height:100%;object-fit:cover}
 .item .name{font-weight:600;word-break:break-all}
 .item .sub{font-size:12px;color:#6b7280}
-.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:14px;z-index:30}
 .modal.show{display:flex}
-.modal-box{background:#fff;border-radius:16px;padding:22px;width:100%;max-width:440px;max-height:92vh;overflow:auto}
-.pwd-input{width:120px;padding:5px 7px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px}
-.sub-title{font-size:14px;color:#6b7280;margin:14px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.modal-box{background:#fff;border-radius:16px;padding:20px;width:100%;max-width:500px;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.pwd-input{width:106px;padding:5px 7px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px}
+.sub-title{font-size:13px;color:#6b7280;margin:12px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .palette{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.swatch{width:30px;height:30px;border-radius:8px;border:3px solid transparent;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.swatch{width:28px;height:28px;border-radius:8px;border:3px solid transparent;cursor:pointer}
 .swatch.active{border-color:#111827;transform:scale(1.06)}
-.cover-picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.cover-preview{width:54px;height:54px;border-radius:10px;background:#e5e7eb;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6b7280}
+.cover-preview{width:50px;height:50px;border-radius:10px;background:#e5e7eb;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:11px;color:#6b7280}
 .cover-preview img{width:100%;height:100%;object-fit:cover}
-
-/* 裁剪弹窗在最上层 */
-#cropModal{z-index:50}
-.crop-stage{display:flex;justify-content:center;margin:12px 0}
-#cropCanvas{width:240px;height:240px;border-radius:12px;background:#111827;touch-action:none;cursor:grab;box-shadow:0 6px 20px rgba(0,0,0,.25)}
-.crop-hint{font-size:12px;color:#6b7280;text-align:center;margin-bottom:10px}
-.crop-range{width:100%;margin:8px 0 14px}
+.wm-thumb{width:42px;height:42px;object-fit:contain;background:#f3f4f6;border-radius:8px;border:1px solid #e5e7eb}
+.order-card{border:1px solid #eee;border-radius:12px;padding:12px;margin-bottom:10px}
+.order-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.badge{padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.badge.pending{background:#fef3c7;color:#92400e}
+.badge.confirmed{background:#d1fae5;color:#065f46}
+.badge.rejected{background:#fee2e2;color:#991b1b}
+.order-shot{max-width:110px;max-height:110px;border-radius:8px;border:1px solid #e5e7eb;cursor:pointer;object-fit:cover;margin-top:6px}
+.layer-row{border-top:1px dashed #eee;padding:8px 0;font-size:12px}
+.layer-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:6px}
+.layer-grid label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#6b7280}
+.layer-grid input,.layer-grid select{width:100%;padding:4px 6px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px}
+#cropModal{z-index:60}
+.crop-stage{display:flex;justify-content:center;margin:10px 0}
+#cropCanvas{width:240px;height:240px;border-radius:12px;background:#111827;touch-action:none;cursor:grab}
+.crop-range{width:100%;margin:8px 0 12px}
 </style>
 </head>
 <body>
@@ -73,14 +86,12 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
     <button id="tabLogin" class="active">登录</button>
     <button id="tabRegister">注册卖家</button>
   </div>
-
   <div id="loginForm">
     <div class="field"><label>用户名</label><input id="loginUser" type="text"></div>
     <div class="field"><label>密码</label><input id="loginPwd" type="password"></div>
     <button class="btn" style="width:100%" id="loginBtn">登录</button>
     <div class="msg" id="loginMsg"></div>
   </div>
-
   <div id="registerForm" style="display:none">
     <div class="field"><label>用户名（至少 2 个字符）</label><input id="regUser" type="text"></div>
     <div class="field"><label>密码（至少 4 位）</label><input id="regPwd" type="password"></div>
@@ -97,7 +108,10 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
         <div class="avatar" id="topAvatar"></div>
         <div>
           <div style="font-weight:700" id="topUsername"></div>
-          <div style="font-size:12px;color:#6b7280">卖家后台</div>
+          <div class="shop-id-badge" style="margin-top:4px">
+            店铺ID: <span id="topShopId"></span>
+            <button id="copyShopIdBtn">复制ID</button>
+          </div>
         </div>
       </div>
       <div class="row" style="flex:0 0 auto">
@@ -106,80 +120,132 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
       </div>
     </div>
 
-    <!-- 大分类 -->
-    <div class="panel">
-      <h2>① 新建大分类（如：垫图、漫截）</h2>
-      <div class="row">
-        <input id="parentName" placeholder="大分类名，例如：垫图">
-        <input id="parentDesc" placeholder="描述（可选）">
-        <button class="btn" id="createParentBtn">新建大分类</button>
-      </div>
-      <div class="cover-picker" style="margin-top:10px">
-        <div class="cover-preview" id="parentCoverPreview">无封面</div>
-        <input type="file" id="parentCoverInput" accept="image/*" style="flex:1;min-width:160px">
-        <button class="btn gray small" id="clearCoverBtn">清除封面</button>
-      </div>
-      <div class="msg" id="parentMsg"></div>
-
-      <div class="sub-title">
-        <span>我的大分类</span>
-        <input id="parentSearch" placeholder="搜索大分类..." style="max-width:200px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px">
-      </div>
-      <div id="parentList"></div>
+    <div class="main-tabs">
+      <button id="navOrders" class="active">订单核验</button>
+      <button id="navCats">分类与图片</button>
+      <button id="navWatermarks">水印组合</button>
     </div>
 
-    <!-- 小分类 -->
-    <div class="panel" id="subPanel" style="display:none">
-      <h2 id="subPanelTitle">② 小分类</h2>
-
-      <div class="row" style="margin-bottom:10px">
-        <input id="subName" placeholder="小分类名，例如：3号 / 12月23日">
-        <input id="subDesc" placeholder="描述（可选）">
-        <button class="btn" id="createSubBtn">新建小分类</button>
+    <!-- 订单核验 -->
+    <div id="viewOrders">
+      <div class="panel">
+        <div class="sub-title" style="margin-top:0">
+          <h2 style="margin:0">买家付款订单</h2>
+          <button class="btn gray small" id="refreshOrdersBtn">刷新订单</button>
+        </div>
+        <div id="orderList"></div>
       </div>
-
-      <div class="palette" style="margin-bottom:8px">
-        <span style="font-size:13px;color:#6b7280">选配色：</span>
-        <div class="swatch active" data-color="#6366f1" style="background:#6366f1"></div>
-        <div class="swatch" data-color="#ec4899" style="background:#ec4899"></div>
-        <div class="swatch" data-color="#f59e0b" style="background:#f59e0b"></div>
-        <div class="swatch" data-color="#10b981" style="background:#10b981"></div>
-        <div class="swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div>
-        <div class="swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
-      </div>
-      <div class="msg" id="subMsg"></div>
-
-      <div class="sub-title">
-        <span>小分类列表（点一个小分类后才能传图）</span>
-        <input id="subSearch" placeholder="搜索小分类..." style="max-width:200px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px">
-      </div>
-      <div id="subList"></div>
     </div>
 
-    <!-- 图片区：只有选中具体小分类才显示 -->
-    <div class="panel" id="imgSection" style="display:none">
-      <h2 id="imgTitle">③ 图片管理</h2>
+    <!-- 分类与图片 -->
+    <div id="viewCats" style="display:none">
+      <div class="panel">
+        <h2>① 新建大分类（如：垫图、漫截）</h2>
+        <div class="row">
+          <input id="parentName" placeholder="大分类名，例如：垫图">
+          <input id="parentDesc" placeholder="描述（可选）">
+          <button class="btn" id="createParentBtn">新建大分类</button>
+        </div>
+        <div class="row" style="margin-top:9px">
+          <div class="cover-preview" id="parentCoverPreview">无封面</div>
+          <input type="file" id="parentCoverInput" accept="image/*" style="flex:1;min-width:160px">
+          <button class="btn gray small" id="clearCoverBtn">清除封面</button>
+        </div>
+        <div class="msg" id="parentMsg"></div>
 
-      <div class="row" style="margin-bottom:10px">
-        <input type="file" id="fileInput" multiple accept="image/*" style="flex:1">
-        <button class="btn gray small" id="randomPwdBtn" style="display:none">全部重新随机</button>
+        <div class="sub-title">
+          <span>我的大分类</span>
+          <input id="parentSearch" placeholder="搜索大分类..." style="max-width:190px;padding:7px 9px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px">
+        </div>
+        <div id="parentList"></div>
       </div>
 
-      <div class="table-wrap">
-        <table id="pendingTable" style="display:none;margin-bottom:10px">
-          <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码（可改）</th></tr></thead>
-          <tbody id="pendingTbody"></tbody>
-        </table>
+      <div class="panel" id="subPanel" style="display:none">
+        <h2 id="subPanelTitle">② 小分类</h2>
+        <div class="row" style="margin-bottom:9px">
+          <input id="subName" placeholder="小分类名，例如：3号 / 12月23日">
+          <input id="subDesc" placeholder="描述（可选）">
+          <button class="btn" id="createSubBtn">新建小分类</button>
+        </div>
+        <div class="palette" style="margin-bottom:7px">
+          <span style="font-size:12px;color:#6b7280">配色：</span>
+          <div class="swatch active" data-color="#6366f1" style="background:#6366f1"></div>
+          <div class="swatch" data-color="#ec4899" style="background:#ec4899"></div>
+          <div class="swatch" data-color="#f59e0b" style="background:#f59e0b"></div>
+          <div class="swatch" data-color="#10b981" style="background:#10b981"></div>
+          <div class="swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div>
+          <div class="swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
+        </div>
+        <div class="msg" id="subMsg"></div>
+
+        <div class="sub-title">
+          <span>小分类列表（点一个小分类后才能传图）</span>
+          <input id="subSearch" placeholder="搜索小分类..." style="max-width:190px;padding:7px 9px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px">
+        </div>
+        <div id="subList"></div>
       </div>
 
-      <button class="btn" id="uploadBtn" style="display:none">上传并自动编号</button>
-      <div class="msg" id="uploadMsg"></div>
+      <div class="panel" id="imgSection" style="display:none">
+        <h2 id="imgTitle">③ 图片管理</h2>
 
-      <div class="table-wrap" style="margin-top:12px">
-        <table>
-          <thead><tr><th>编号</th><th>文件名</th><th>密码</th><th>状态</th><th>操作</th></tr></thead>
-          <tbody id="imgTbody"></tbody>
-        </table>
+        <div class="row" style="margin-bottom:8px">
+          <input type="file" id="fileInput" multiple accept="image/*" style="flex:1">
+          <select id="uploadComboSelect" style="max-width:190px"></select>
+          <button class="btn gray small" id="randomPwdBtn" style="display:none">重新随机密码</button>
+        </div>
+
+        <div class="table-wrap">
+          <table id="pendingTable" style="display:none;margin-bottom:8px">
+            <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码</th></tr></thead>
+            <tbody id="pendingTbody"></tbody>
+          </table>
+        </div>
+
+        <button class="btn" id="uploadBtn" style="display:none">上传并自动编号</button>
+        <div class="msg" id="uploadMsg"></div>
+
+        <div class="sub-title" style="margin-top:16px">
+          <span>本小分类现有图片（最右侧可单独切换水印）</span>
+          <div class="row" style="flex:0 0 auto">
+            <select id="batchComboSelect" style="max-width:170px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px"></select>
+            <button class="btn small" id="applyBatchWmBtn">一键应用到全部</button>
+          </div>
+        </div>
+        <div class="msg" id="batchWmMsg"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>编号</th><th>文件名</th><th>密码</th><th>状态</th><th>操作</th><th>水印组合</th></tr></thead>
+            <tbody id="imgTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 水印组合 -->
+    <div id="viewWatermarks" style="display:none">
+      <div class="panel">
+        <h2>① 上传水印图片</h2>
+        <div class="row">
+          <input id="wmNameInput" placeholder="水印名称，例如：小铺LOGO">
+          <input type="file" id="wmFileInput" accept="image/png,image/*">
+          <button class="btn" id="addWmBtn">添加水印</button>
+        </div>
+        <div class="msg" id="wmMsg"></div>
+        <div id="wmList" style="margin-top:10px"></div>
+      </div>
+
+      <div class="panel">
+        <h2>② 新建水印组合（可叠多张，每层可设混合模式）</h2>
+        <div class="row" style="margin-bottom:8px">
+          <input id="comboNameInput" placeholder="组合名，例如：组合一">
+          <button class="btn" id="addComboBtn">新建组合</button>
+        </div>
+        <div id="comboList"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="saveWmConfigBtn">保存水印设置</button>
+        </div>
+        <div class="msg" id="comboMsg"></div>
       </div>
     </div>
   </div>
@@ -188,30 +254,25 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
 <!-- 个人设置 -->
 <div class="modal" id="profileModal">
   <div class="modal-box">
-    <h2 style="margin-bottom:14px">个人设置</h2>
-
+    <h2 style="margin-bottom:12px">个人设置</h2>
     <div class="field">
-      <label>头像（选图后会让你裁剪成正方形）</label>
+      <label>头像（正方形裁剪）</label>
       <div class="row">
-        <div class="avatar" id="profileAvatar" style="width:64px;height:64px;font-size:22px"></div>
+        <div class="avatar" id="profileAvatar" style="width:60px;height:60px;font-size:20px"></div>
         <input type="file" id="avatarInput" accept="image/*" style="flex:1">
       </div>
     </div>
-
     <div class="field">
-      <label>用户名</label>
-      <input id="profileUsername" type="text">
+      <label>收款码（买家购买时显示）</label>
+      <div class="row">
+        <div class="cover-preview" id="qrPreview">未上传</div>
+        <input type="file" id="qrInput" accept="image/*" style="flex:1">
+        <button class="btn gray small" id="clearQrBtn">清除</button>
+      </div>
     </div>
-
-    <div class="field">
-      <label>原密码（改密码时必填）</label>
-      <input id="profileCurPwd" type="password">
-    </div>
-    <div class="field">
-      <label>新密码（不改留空）</label>
-      <input id="profileNewPwd" type="password">
-    </div>
-
+    <div class="field"><label>用户名</label><input id="profileUsername" type="text"></div>
+    <div class="field"><label>原密码（改密码时必填）</label><input id="profileCurPwd" type="password"></div>
+    <div class="field"><label>新密码（不改留空）</label><input id="profileNewPwd" type="password"></div>
     <div class="row">
       <button class="btn" id="saveProfileBtn">保存设置</button>
       <button class="btn gray" id="closeProfileBtn">取消</button>
@@ -220,10 +281,42 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
   </div>
 </div>
 
+<!-- 编辑分类 -->
+<div class="modal" id="editCatModal">
+  <div class="modal-box">
+    <h2 style="margin-bottom:12px">编辑分类</h2>
+    <div class="field"><label>名称</label><input id="editCatName" type="text"></div>
+    <div class="field"><label>描述</label><input id="editCatDesc" type="text"></div>
+    <div id="editCatColorWrap" class="field" style="display:none">
+      <label>配色</label>
+      <div class="palette">
+        <div class="swatch" data-color="#6366f1" style="background:#6366f1"></div>
+        <div class="swatch" data-color="#ec4899" style="background:#ec4899"></div>
+        <div class="swatch" data-color="#f59e0b" style="background:#f59e0b"></div>
+        <div class="swatch" data-color="#10b981" style="background:#10b981"></div>
+        <div class="swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div>
+        <div class="swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
+      </div>
+    </div>
+    <div id="editCatCoverWrap" class="field" style="display:none">
+      <label>封面图（正方形裁剪）</label>
+      <div class="row">
+        <div class="cover-preview" id="editCoverPreview">无封面</div>
+        <input type="file" id="editCoverInput" accept="image/*" style="flex:1">
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn" id="saveEditCatBtn">保存</button>
+      <button class="btn gray" id="cancelEditCatBtn">取消</button>
+    </div>
+    <div class="msg" id="editCatMsg"></div>
+  </div>
+</div>
+
 <!-- 改图密码 -->
 <div class="modal" id="pwdModal">
   <div class="modal-box">
-    <h2 style="margin-bottom:14px">修改这张图的下载密码</h2>
+    <h2 style="margin-bottom:12px">修改下载密码</h2>
     <div class="field"><label>新密码</label><input id="newPwd" type="text"></div>
     <div class="row">
       <button class="btn" id="savePwdBtn">保存</button>
@@ -232,11 +325,33 @@ th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
   </div>
 </div>
 
-<!-- 正方形裁剪弹窗 -->
+<!-- 发货文案 -->
+<div class="modal" id="deliverModal">
+  <div class="modal-box">
+    <h2 style="margin-bottom:10px">已确认收款，已自动下架</h2>
+    <div class="tip" style="margin-bottom:12px;font-size:12px;color:#6b7280;background:#f8fafc;padding:10px;border-radius:10px">
+      复制下面文案发给买家，让买家去“领取图片”输入编号和密码下载无水印原图。
+    </div>
+    <textarea id="deliverText" rows="8" style="width:100%;padding:10px;border:1px solid #e5e7eb;border-radius:10px;font-size:13px;line-height:1.6"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="copyDeliverBtn">复制文案</button>
+      <button class="btn gray" id="closeDeliverBtn">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 查看截图 -->
+<div class="modal" id="imgViewerModal">
+  <div class="modal-box" style="max-width:620px;text-align:center">
+    <img id="viewerImg" style="max-width:100%;border-radius:10px" alt="">
+    <button class="btn gray" id="viewerCloseBtn" style="margin-top:10px">关闭</button>
+  </div>
+</div>
+
+<!-- 裁剪 -->
 <div class="modal" id="cropModal">
   <div class="modal-box">
-    <h2 id="cropTitle" style="margin-bottom:8px">裁剪正方形</h2>
-    <div class="crop-hint">拖动图片调整位置，滑动滑块缩放</div>
+    <h2 id="cropTitle" style="margin-bottom:6px">裁剪正方形</h2>
     <div class="crop-stage">
       <canvas id="cropCanvas" width="240" height="240"></canvas>
     </div>
@@ -259,89 +374,91 @@ let currentTargetName = '';
 let pendingFiles = [];
 let currentImgId = null;
 let avatarData = '';
+let qrData = '';
 let parentCoverData = '';
+let editCoverData = '';
 let selectedSubColor = '#6366f1';
+let editCat = null;
+let editCatColor = '#6366f1';
+let currentImages = [];
+let watermarks = [];
+let combos = [];
 
-async function api(url, opts = {}) {
-  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || '请求失败');
-  return data;
-}
+const BLEND_MODES = [
+  { value: 'source-over', label: '正常' },
+  { value: 'multiply', label: '正片叠底' },
+  { value: 'screen', label: '滤色' },
+  { value: 'overlay', label: '叠加' },
+  { value: 'darken', label: '变暗' },
+  { value: 'lighten', label: '变亮' },
+  { value: 'soft-light', label: '柔光' },
+  { value: 'hard-light', label: '强光' },
+  { value: 'color-dodge', label: '颜色减淡' },
+  { value: 'color-burn', label: '颜色加深' },
+  { value: 'difference', label: '差值' },
+  { value: 'luminosity', label: '明度' }
+];
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-
 function randomPwd() {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
   let s = '';
   for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
   return s;
 }
-
-function setAvatar(el, avatar, username) {
-  if (avatar) {
-    el.innerHTML = `<img src="${avatar}" alt="">`;
-  } else {
-    el.textContent = (username || '?').slice(0, 1).toUpperCase();
-  }
+async function api(url, opts = {}) {
+  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || '请求失败');
+  return data;
 }
-
 function copyText(text, btn) {
+  const done = () => {
+    const old = btn.textContent;
+    btn.textContent = '已复制';
+    setTimeout(() => btn.textContent = old, 1300);
+  };
   if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(() => {
-      const old = btn.textContent;
-      btn.textContent = '已复制';
-      setTimeout(() => btn.textContent = old, 1500);
-    }).catch(() => fallbackCopy(text, btn));
-  } else {
-    fallbackCopy(text, btn);
-  }
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, btn, done));
+  } else fallbackCopy(text, btn, done);
 }
-
-function fallbackCopy(text, btn) {
+function fallbackCopy(text, btn, done) {
   const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.focus(); ta.select();
+  ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
   let ok = false;
   try { ok = document.execCommand('copy'); } catch (e) {}
   ta.remove();
-  const old = btn.textContent;
-  btn.textContent = ok ? '已复制' : '复制失败';
-  setTimeout(() => btn.textContent = old, 1500);
-  if (!ok) prompt('自动复制失败，请长按文字手动复制：', text);
+  if (ok) done(); else prompt('自动复制失败，请长按复制：', text);
+}
+function setAvatar(el, avatar, username) {
+  if (avatar) el.innerHTML = `<img src="${avatar}" alt="">`;
+  else el.textContent = (username || '?').slice(0, 1).toUpperCase();
 }
 
-// ---- 正方形裁剪器 ----
+// ---- 裁剪 ----
 const CROP_SIZE = 240;
 let cropState = null;
 const cropCanvas = $('cropCanvas');
 const cropCtx = cropCanvas.getContext('2d');
-
 function openCropper(file, title, outputSize, onDone) {
   const reader = new FileReader();
   reader.onload = e => {
     const img = new Image();
     img.onload = () => {
       const baseScale = Math.max(CROP_SIZE / img.width, CROP_SIZE / img.height);
-      cropState = {
-        img, baseScale, zoom: 1, ox: 0, oy: 0,
-        dw: 0, dh: 0, outputSize, onDone
-      };
+      cropState = { img, baseScale, zoom: 1, ox: 0, oy: 0, dw: 0, dh: 0, outputSize, onDone };
       $('cropTitle').textContent = title;
       $('cropZoom').value = 1;
-      updateCropMetrics();
-      drawCrop();
+      updateCropMetrics(); drawCrop();
       $('cropModal').classList.add('show');
     };
     img.src = e.target.result;
   };
   reader.readAsDataURL(file);
 }
-
 function updateCropMetrics() {
   if (!cropState) return;
   const scale = cropState.baseScale * cropState.zoom;
@@ -352,7 +469,6 @@ function updateCropMetrics() {
   cropState.ox = Math.max(-maxOx, Math.min(maxOx, cropState.ox));
   cropState.oy = Math.max(-maxOy, Math.min(maxOy, cropState.oy));
 }
-
 function drawCrop() {
   if (!cropState) return;
   cropCtx.clearRect(0, 0, CROP_SIZE, CROP_SIZE);
@@ -362,7 +478,6 @@ function drawCrop() {
   const dy = CROP_SIZE / 2 - cropState.dh / 2 + cropState.oy;
   cropCtx.drawImage(cropState.img, dx, dy, cropState.dw, cropState.dh);
 }
-
 let cropDrag = null;
 cropCanvas.addEventListener('pointerdown', e => {
   if (!cropState) return;
@@ -371,30 +486,19 @@ cropCanvas.addEventListener('pointerdown', e => {
 });
 cropCanvas.addEventListener('pointermove', e => {
   if (!cropDrag || !cropState) return;
-  const dx = e.clientX - cropDrag.x;
-  const dy = e.clientY - cropDrag.y;
-  cropDrag.x = e.clientX;
-  cropDrag.y = e.clientY;
-  cropState.ox += dx;
-  cropState.oy += dy;
-  updateCropMetrics();
-  drawCrop();
+  cropState.ox += e.clientX - cropDrag.x;
+  cropState.oy += e.clientY - cropDrag.y;
+  cropDrag.x = e.clientX; cropDrag.y = e.clientY;
+  updateCropMetrics(); drawCrop();
 });
-cropCanvas.addEventListener('pointerup', () => { cropDrag = null; });
-cropCanvas.addEventListener('pointercancel', () => { cropDrag = null; });
-
+cropCanvas.addEventListener('pointerup', () => cropDrag = null);
+cropCanvas.addEventListener('pointercancel', () => cropDrag = null);
 $('cropZoom').oninput = e => {
   if (!cropState) return;
   cropState.zoom = parseFloat(e.target.value);
-  updateCropMetrics();
-  drawCrop();
+  updateCropMetrics(); drawCrop();
 };
-
-$('cropCancelBtn').onclick = () => {
-  $('cropModal').classList.remove('show');
-  cropState = null;
-};
-
+$('cropCancelBtn').onclick = () => { $('cropModal').classList.remove('show'); cropState = null; };
 $('cropConfirmBtn').onclick = () => {
   if (!cropState) return;
   const { img, baseScale, zoom, ox, oy, dw, dh, outputSize, onDone } = cropState;
@@ -402,16 +506,13 @@ $('cropConfirmBtn').onclick = () => {
   const sw = CROP_SIZE / scale;
   const sx = (dw / 2 - CROP_SIZE / 2 - ox) / scale;
   const sy = (dh / 2 - CROP_SIZE / 2 - oy) / scale;
-
   const out = document.createElement('canvas');
-  out.width = outputSize;
-  out.height = outputSize;
-  const octx = out.getContext('2d');
-  octx.drawImage(img, sx, sy, sw, sw, 0, 0, outputSize, outputSize);
-  const dataUrl = out.toDataURL('image/jpeg', 0.86);
+  out.width = outputSize; out.height = outputSize;
+  out.getContext('2d').drawImage(img, sx, sy, sw, sw, 0, 0, outputSize, outputSize);
+  const url = out.toDataURL('image/jpeg', 0.86);
   $('cropModal').classList.remove('show');
   cropState = null;
-  if (onDone) onDone(dataUrl);
+  if (onDone) onDone(url);
 };
 
 // ---- 登录/注册 ----
@@ -423,73 +524,69 @@ $('tabRegister').onclick = () => {
   $('tabRegister').classList.add('active'); $('tabLogin').classList.remove('active');
   $('registerForm').style.display = 'block'; $('loginForm').style.display = 'none';
 };
-
 $('loginBtn').onclick = async () => {
   try {
     const d = await api('/api/admin/login', {
       method: 'POST',
       body: JSON.stringify({ username: $('loginUser').value, password: $('loginPwd').value })
     });
-    me = d.user;
-    enterMain();
-  } catch (e) {
-    $('loginMsg').textContent = e.message;
-    $('loginMsg').className = 'msg err';
-  }
+    me = d.user; enterMain();
+  } catch (e) { $('loginMsg').textContent = e.message; $('loginMsg').className = 'msg err'; }
 };
-
 $('registerBtn').onclick = async () => {
   if ($('regPwd').value !== $('regPwd2').value) {
-    $('regMsg').textContent = '两次密码不一致';
-    $('regMsg').className = 'msg err';
-    return;
+    $('regMsg').textContent = '两次密码不一致'; $('regMsg').className = 'msg err'; return;
   }
   try {
     const d = await api('/api/admin/register', {
       method: 'POST',
       body: JSON.stringify({ username: $('regUser').value, password: $('regPwd').value })
     });
-    me = d.user;
-    enterMain();
-  } catch (e) {
-    $('regMsg').textContent = e.message;
-    $('regMsg').className = 'msg err';
-  }
+    me = d.user; enterMain();
+  } catch (e) { $('regMsg').textContent = e.message; $('regMsg').className = 'msg err'; }
 };
-
 async function checkLogin() {
   const r = await fetch('/api/admin/me');
   const d = await r.json();
-  if (d.loggedIn) {
-    me = d.user;
-    enterMain();
-  } else {
-    $('authView').style.display = 'block';
-    $('mainView').style.display = 'none';
-  }
+  if (d.loggedIn) { me = d.user; enterMain(); }
+  else { $('authView').style.display = 'block'; $('mainView').style.display = 'none'; }
 }
-
-function enterMain() {
+async function enterMain() {
   $('authView').style.display = 'none';
   $('mainView').style.display = 'block';
   refreshTopBar();
-  loadCategories();
+  await loadWatermarks();
+  await loadCategories();
+  await loadOrders();
 }
-
 function refreshTopBar() {
   setAvatar($('topAvatar'), me.avatar, me.username);
   $('topUsername').textContent = me.username;
+  $('topShopId').textContent = me.shop_id;
 }
+$('copyShopIdBtn').onclick = e => copyText(String(me.shop_id), e.target);
+$('logoutBtn').onclick = async () => { await fetch('/api/admin/logout', { method: 'POST' }); location.reload(); };
 
-$('logoutBtn').onclick = async () => {
-  await fetch('/api/admin/logout', { method: 'POST' });
-  location.reload();
-};
+// ---- 主导航 ----
+$('navOrders').onclick = () => switchMain('orders');
+$('navCats').onclick = () => switchMain('cats');
+$('navWatermarks').onclick = () => switchMain('watermarks');
+function switchMain(name) {
+  $('navOrders').classList.toggle('active', name === 'orders');
+  $('navCats').classList.toggle('active', name === 'cats');
+  $('navWatermarks').classList.toggle('active', name === 'watermarks');
+  $('viewOrders').style.display = name === 'orders' ? 'block' : 'none';
+  $('viewCats').style.display = name === 'cats' ? 'block' : 'none';
+  $('viewWatermarks').style.display = name === 'watermarks' ? 'block' : 'none';
+  if (name === 'orders') loadOrders();
+}
 
 // ---- 个人设置 ----
 $('profileBtn').onclick = () => {
   avatarData = me.avatar || '';
+  qrData = me.payment_qr || '';
   setAvatar($('profileAvatar'), avatarData, me.username);
+  renderQrPreview();
   $('profileUsername').value = me.username;
   $('profileCurPwd').value = '';
   $('profileNewPwd').value = '';
@@ -497,65 +594,270 @@ $('profileBtn').onclick = () => {
   $('profileModal').classList.add('show');
 };
 $('closeProfileBtn').onclick = () => $('profileModal').classList.remove('show');
-
+function renderQrPreview() {
+  const el = $('qrPreview');
+  if (qrData) el.innerHTML = `<img src="${qrData}" alt="">`;
+  else el.textContent = '未上传';
+}
 $('avatarInput').onchange = () => {
-  const f = $('avatarInput').files[0];
-  if (!f) return;
+  const f = $('avatarInput').files[0]; if (!f) return;
   $('avatarInput').value = '';
   openCropper(f, '裁剪头像（正方形）', 200, url => {
     avatarData = url;
     setAvatar($('profileAvatar'), avatarData, $('profileUsername').value || me.username);
   });
 };
-
+$('qrInput').onchange = async () => {
+  const f = $('qrInput').files[0]; if (!f) return;
+  $('qrInput').value = '';
+  qrData = await compressToDataUrl(f, 600, 0.85);
+  renderQrPreview();
+};
+$('clearQrBtn').onclick = () => { qrData = ''; renderQrPreview(); };
+function compressToDataUrl(file, maxDim, quality) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/jpeg', quality));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 $('saveProfileBtn').onclick = async () => {
   try {
-    const payload = {
-      username: $('profileUsername').value.trim(),
-      avatar: avatarData
-    };
+    const payload = { username: $('profileUsername').value.trim(), avatar: avatarData, payment_qr: qrData };
     if ($('profileNewPwd').value) {
       payload.currentPassword = $('profileCurPwd').value;
       payload.newPassword = $('profileNewPwd').value;
     }
-    const d = await api('/api/admin/profile', {
-      method: 'PUT',
-      body: JSON.stringify(payload)
-    });
-    me = d.user;
-    refreshTopBar();
-    $('profileMsg').textContent = '已保存';
-    $('profileMsg').className = 'msg ok';
-    setTimeout(() => $('profileModal').classList.remove('show'), 800);
-  } catch (e) {
-    $('profileMsg').textContent = e.message;
-    $('profileMsg').className = 'msg err';
-  }
+    const d = await api('/api/admin/profile', { method: 'PUT', body: JSON.stringify(payload) });
+    me = d.user; refreshTopBar();
+    $('profileMsg').textContent = '已保存'; $('profileMsg').className = 'msg ok';
+    setTimeout(() => $('profileModal').classList.remove('show'), 700);
+  } catch (e) { $('profileMsg').textContent = e.message; $('profileMsg').className = 'msg err'; }
 };
 
-// ---- 大分类封面 ----
-function renderParentCoverPreview() {
-  if (parentCoverData) {
-    $('parentCoverPreview').innerHTML = `<img src="${parentCoverData}" alt="">`;
-  } else {
-    $('parentCoverPreview').textContent = '无封面';
+// ---- 水印 ----
+async function loadWatermarks() {
+  const d = await api('/api/admin/watermarks');
+  watermarks = (d.watermarks || []).map(w => ({ ...w, dataUrl: w.dataUrl || w.url || '' }));
+  combos = d.combos || [];
+  combos.forEach(c => {
+    if (!Array.isArray(c.items)) c.items = [];
+    c.items.forEach(it => {
+      if (!it.blendMode) it.blendMode = 'source-over';
+    });
+  });
+  renderWmList();
+  renderCombos();
+  renderComboSelects();
+}
+function renderComboSelects() {
+  const opts = `<option value="">无水印</option>` + combos.map(c =>
+    `<option value="${c.id}">${escapeHtml(c.name)}</option>`
+  ).join('');
+  const up = $('uploadComboSelect');
+  const batch = $('batchComboSelect');
+  const upVal = up.value, batchVal = batch.value;
+  up.innerHTML = opts; batch.innerHTML = opts;
+  if ([...up.options].some(o => o.value === upVal)) up.value = upVal;
+  if ([...batch.options].some(o => o.value === batchVal)) batch.value = batchVal;
+}
+function renderWmList() {
+  $('wmList').innerHTML = watermarks.map((w, idx) => `
+    <div class="item" style="cursor:default">
+      <div class="left">
+        <img class="wm-thumb" src="${w.dataUrl}" alt="">
+        <input type="text" value="${escapeHtml(w.name)}" data-wm-name="${idx}" style="padding:5px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px">
+      </div>
+      <div><button class="btn danger small" data-wm-del="${idx}">删除</button></div>
+    </div>
+  `).join('') || '<div style="color:#9ca3af;font-size:13px">还没有水印，先上传一张透明底 PNG 或普通图片</div>';
+
+  $('wmList').querySelectorAll('[data-wm-name]').forEach(inp => {
+    inp.oninput = () => { watermarks[Number(inp.dataset.wmName)].name = inp.value; renderCombos(); };
+  });
+  $('wmList').querySelectorAll('[data-wm-del]').forEach(btn => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.wmDel);
+      const wid = watermarks[idx].id;
+      watermarks.splice(idx, 1);
+      combos.forEach(c => { c.items = c.items.filter(it => it.watermarkId !== wid); });
+      renderWmList(); renderCombos(); renderComboSelects();
+    };
+  });
+}
+$('addWmBtn').onclick = async () => {
+  const f = $('wmFileInput').files[0];
+  if (!f) { $('wmMsg').textContent = '请先选水印图片'; $('wmMsg').className = 'msg err'; return; }
+  const name = $('wmNameInput').value.trim() || ('水印' + (watermarks.length + 1));
+  const dataUrl = await compressToDataUrl(f, 500, 0.9);
+  watermarks.push({ id: 'w' + Date.now() + Math.floor(Math.random() * 999), name, dataUrl });
+  $('wmNameInput').value = '';
+  $('wmFileInput').value = '';
+  $('wmMsg').textContent = '已添加，记得点最下面“保存水印设置”'; $('wmMsg').className = 'msg ok';
+  renderWmList();
+};
+$('addComboBtn').onclick = () => {
+  const name = $('comboNameInput').value.trim() || ('组合' + (combos.length + 1));
+  combos.push({ id: 'c' + Date.now() + Math.floor(Math.random() * 999), name, items: [] });
+  $('comboNameInput').value = '';
+  $('comboMsg').textContent = '组合已新建，往里面添加水印并调参数，最后点“保存水印设置”';
+  $('comboMsg').className = 'msg ok';
+  renderCombos(); renderComboSelects();
+};
+function renderCombos() {
+  $('comboList').innerHTML = combos.map((c, ci) => `
+    <div class="order-card">
+      <div class="row" style="margin-bottom:8px">
+        <input type="text" value="${escapeHtml(c.name)}" data-combo-name="${ci}" style="max-width:220px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;font-weight:700">
+        <select data-combo-add="${ci}" style="max-width:200px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px">
+          <option value="">+ 添加水印图层</option>
+          ${watermarks.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('')}
+        </select>
+        <button class="btn danger small" data-combo-del="${ci}">删组合</button>
+      </div>
+      ${c.items.length ? c.items.map((it, ii) => {
+        const wm = watermarks.find(w => w.id === it.watermarkId);
+        const blend = it.blendMode || 'source-over';
+        return `
+          <div class="layer-row">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+              <span style="font-weight:600">${wm ? escapeHtml(wm.name) : '已删除水印'}</span>
+              <button class="btn gray small" data-item-del="${ci}:${ii}">移除图层</button>
+            </div>
+            <div class="layer-grid">
+              <label>横向%<input type="number" value="${it.x}" data-item-prop="${ci}:${ii}:x"></label>
+              <label>纵向%<input type="number" value="${it.y}" data-item-prop="${ci}:${ii}:y"></label>
+              <label>大小%<input type="number" value="${it.scale}" data-item-prop="${ci}:${ii}:scale"></label>
+              <label>透明度<input type="number" step="0.05" min="0.05" max="1" value="${it.opacity}" data-item-prop="${ci}:${ii}:opacity"></label>
+              <label>角度°<input type="number" value="${it.rotate}" data-item-prop="${ci}:${ii}:rotate"></label>
+              <label>混合模式
+                <select data-item-prop="${ci}:${ii}:blendMode">
+                  ${BLEND_MODES.map(bm => `<option value="${bm.value}" ${blend === bm.value ? 'selected' : ''}>${bm.label}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+          </div>`;
+      }).join('') : '<div style="font-size:12px;color:#9ca3af">还没有图层，从上面下拉框添加水印</div>'}
+    </div>
+  `).join('') || '<div style="color:#9ca3af;font-size:13px">还没有水印组合</div>';
+
+  $('comboList').querySelectorAll('[data-combo-name]').forEach(inp => {
+    inp.oninput = () => { combos[Number(inp.dataset.comboName)].name = inp.value; renderComboSelects(); };
+  });
+  $('comboList').querySelectorAll('[data-combo-add]').forEach(sel => {
+    sel.onchange = () => {
+      const ci = Number(sel.dataset.comboAdd);
+      if (!sel.value) return;
+      combos[ci].items.push({
+        watermarkId: sel.value, x: 50, y: 50, scale: 35, opacity: 0.55, rotate: 0,
+        blendMode: 'source-over'
+      });
+      renderCombos();
+    };
+  });
+  $('comboList').querySelectorAll('[data-combo-del]').forEach(btn => {
+    btn.onclick = () => {
+      combos.splice(Number(btn.dataset.comboDel), 1);
+      renderCombos(); renderComboSelects();
+    };
+  });
+  $('comboList').querySelectorAll('[data-item-del]').forEach(btn => {
+    btn.onclick = () => {
+      const [ci, ii] = btn.dataset.itemDel.split(':').map(Number);
+      combos[ci].items.splice(ii, 1);
+      renderCombos();
+    };
+  });
+  $('comboList').querySelectorAll('[data-item-prop]').forEach(el => {
+    const handler = () => {
+      const [ci, ii, prop] = el.dataset.itemProp.split(':');
+      const item = combos[Number(ci)].items[Number(ii)];
+      if (prop === 'blendMode') {
+        item.blendMode = el.value;
+      } else {
+        const val = parseFloat(el.value);
+        if (!isNaN(val)) item[prop] = val;
+      }
+    };
+    el.onchange = handler;
+    if (el.tagName === 'INPUT') el.oninput = handler;
+  });
+}
+$('saveWmConfigBtn').onclick = async () => {
+  try {
+    await api('/api/admin/watermarks', {
+      method: 'PUT',
+      body: JSON.stringify({ watermarks, combos })
+    });
+    $('comboMsg').textContent = '水印设置已保存'; $('comboMsg').className = 'msg ok';
+  } catch (e) { $('comboMsg').textContent = e.message; $('comboMsg').className = 'msg err'; }
+};
+
+// 客户端生成带水印预览（带混合模式）
+function loadImg(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+async function renderPreviewDataUrl(source, comboId, maxDim = 800) {
+  const img = (source instanceof HTMLImageElement) ? source : await loadImg(source);
+  const scale0 = Math.min(1, maxDim / Math.max(img.width, img.height));
+  const w = Math.round(img.width * scale0);
+  const h = Math.round(img.height * scale0);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const combo = combos.find(c => String(c.id) === String(comboId));
+  if (combo && combo.items && combo.items.length) {
+    for (const it of combo.items) {
+      const wm = watermarks.find(x => x.id === it.watermarkId);
+      if (!wm) continue;
+      try {
+        const wmImg = await loadImg(wm.dataUrl);
+        const targetW = w * (Number(it.scale) || 35) / 100;
+        const ratio = wmImg.height / wmImg.width;
+        const targetH = targetW * ratio;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5));
+        ctx.globalCompositeOperation = it.blendMode || 'source-over';
+        ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100);
+        ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180);
+        ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH);
+        ctx.restore();
+      } catch (e) {}
+    }
   }
+  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-$('parentCoverInput').onchange = () => {
-  const f = $('parentCoverInput').files[0];
-  if (!f) return;
-  $('parentCoverInput').value = '';
-  openCropper(f, '裁剪大分类封面（正方形）', 360, url => {
-    parentCoverData = url;
-    renderParentCoverPreview();
-  });
-};
-
-$('clearCoverBtn').onclick = () => {
-  parentCoverData = '';
-  renderParentCoverPreview();
-};
+async function loadRawAsImage(imgId) {
+  const r = await fetch('/api/admin/images/' + imgId + '/raw');
+  if (!r.ok) throw new Error('读取原图失败');
+  const blob = await r.blob();
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    const img = await loadImg(objUrl);
+    return img;
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
 
 // ---- 分类 ----
 async function loadCategories() {
@@ -563,16 +865,12 @@ async function loadCategories() {
   renderParents();
   if (currentParentId) renderSubs();
 }
-
 function renderParents() {
   const keyword = ($('parentSearch').value || '').trim().toLowerCase();
   const parents = allCats.filter(c => !c.parent_id);
   const filtered = parents.filter(c =>
-    !keyword ||
-    (c.name && c.name.toLowerCase().includes(keyword)) ||
-    (c.description && c.description.toLowerCase().includes(keyword))
+    !keyword || (c.name && c.name.toLowerCase().includes(keyword)) || (c.description && c.description.toLowerCase().includes(keyword))
   );
-
   $('parentList').innerHTML = filtered.map(c => `
     <div class="item ${c.id === currentParentId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
       <div class="left">
@@ -582,17 +880,22 @@ function renderParents() {
           <div class="sub">${c.subCount} 个小分类 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div>
         </div>
       </div>
-      <div>
+      <div class="row" style="flex:0 0 auto">
+        <button class="btn gray small" data-act="edit" data-id="${c.id}">编辑</button>
         <button class="btn gray small" data-act="del" data-id="${c.id}">删除</button>
       </div>
     </div>
-  `).join('') || `<div style="color:#6b7280;font-size:14px">${parents.length ? '没有找到相关大分类' : '还没有大分类'}</div>`;
+  `).join('') || `<div style="color:#6b7280;font-size:13px">${parents.length ? '没有找到相关大分类' : '还没有大分类'}</div>`;
 
   $('parentList').querySelectorAll('.item').forEach(el => {
     el.onclick = e => {
-      if (e.target.dataset.act === 'del') return;
+      const act = e.target.dataset.act;
+      if (act === 'del' || act === 'edit') return;
       selectParent(Number(el.dataset.id), el.dataset.name);
     };
+  });
+  $('parentList').querySelectorAll('[data-act=edit]').forEach(btn => {
+    btn.onclick = e => { e.stopPropagation(); openEditCat(Number(btn.dataset.id)); };
   });
   $('parentList').querySelectorAll('[data-act=del]').forEach(btn => {
     btn.onclick = async e => {
@@ -601,70 +904,59 @@ function renderParents() {
       await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' });
       if (currentParentId === Number(btn.dataset.id)) {
         currentParentId = null; currentTargetId = null;
-        $('subPanel').style.display = 'none';
-        $('imgSection').style.display = 'none';
+        $('subPanel').style.display = 'none'; $('imgSection').style.display = 'none';
       }
       loadCategories();
     };
   });
 }
-
 $('parentSearch').addEventListener('input', renderParents);
+
+function renderParentCoverPreview() {
+  if (parentCoverData) $('parentCoverPreview').innerHTML = `<img src="${parentCoverData}" alt="">`;
+  else $('parentCoverPreview').textContent = '无封面';
+}
+$('parentCoverInput').onchange = () => {
+  const f = $('parentCoverInput').files[0]; if (!f) return;
+  $('parentCoverInput').value = '';
+  openCropper(f, '裁剪大分类封面（正方形）', 360, url => {
+    parentCoverData = url; renderParentCoverPreview();
+  });
+};
+$('clearCoverBtn').onclick = () => { parentCoverData = ''; renderParentCoverPreview(); };
 
 $('createParentBtn').onclick = async () => {
   const name = $('parentName').value.trim();
-  if (!name) {
-    $('parentMsg').textContent = '大分类名不能为空';
-    $('parentMsg').className = 'msg err';
-    return;
-  }
+  if (!name) { $('parentMsg').textContent = '大分类名不能为空'; $('parentMsg').className = 'msg err'; return; }
   try {
     await api('/api/admin/categories', {
       method: 'POST',
-      body: JSON.stringify({
-        name,
-        description: $('parentDesc').value.trim(),
-        cover: parentCoverData,
-        parentId: null
-      })
+      body: JSON.stringify({ name, description: $('parentDesc').value.trim(), cover: parentCoverData, parentId: null })
     });
-    $('parentName').value = '';
-    $('parentDesc').value = '';
-    parentCoverData = '';
-    renderParentCoverPreview();
-    $('parentMsg').textContent = '大分类已创建';
-    $('parentMsg').className = 'msg ok';
+    $('parentName').value = ''; $('parentDesc').value = '';
+    parentCoverData = ''; renderParentCoverPreview();
+    $('parentMsg').textContent = '大分类已创建'; $('parentMsg').className = 'msg ok';
     loadCategories();
-  } catch (e) {
-    $('parentMsg').textContent = e.message;
-    $('parentMsg').className = 'msg err';
-  }
+  } catch (e) { $('parentMsg').textContent = e.message; $('parentMsg').className = 'msg err'; }
 };
 
 function selectParent(id, name) {
-  currentParentId = id;
-  currentParentName = name;
-  currentTargetId = null;
-  currentTargetName = '';
-  pendingFiles = [];
-  renderPending();
+  currentParentId = id; currentParentName = name;
+  currentTargetId = null; currentTargetName = '';
+  pendingFiles = []; renderPending();
   $('subPanel').style.display = 'block';
   $('imgSection').style.display = 'none';
   $('subPanelTitle').textContent = `② 【${name}】下的小分类`;
   $('subSearch').value = '';
-  renderParents();
-  renderSubs();
+  renderParents(); renderSubs();
 }
 
 function renderSubs() {
   const keyword = ($('subSearch').value || '').trim().toLowerCase();
   const subs = allCats.filter(c => c.parent_id === currentParentId);
   const filtered = subs.filter(c =>
-    !keyword ||
-    (c.name && c.name.toLowerCase().includes(keyword)) ||
-    (c.description && c.description.toLowerCase().includes(keyword))
+    !keyword || (c.name && c.name.toLowerCase().includes(keyword)) || (c.description && c.description.toLowerCase().includes(keyword))
   );
-
   $('subList').innerHTML = filtered.map(c => `
     <div class="item ${c.id === currentTargetId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
       <div class="left">
@@ -674,17 +966,22 @@ function renderSubs() {
           <div class="sub">${c.imageCount} 张图 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div>
         </div>
       </div>
-      <div>
+      <div class="row" style="flex:0 0 auto">
+        <button class="btn gray small" data-act="edit" data-id="${c.id}">编辑</button>
         <button class="btn gray small" data-act="del" data-id="${c.id}">删除</button>
       </div>
     </div>
-  `).join('') || `<div style="color:#6b7280;font-size:14px">${subs.length ? '没有找到相关小分类' : '还没有小分类，先在上面新建一个'}</div>`;
+  `).join('') || `<div style="color:#6b7280;font-size:13px">${subs.length ? '没有找到相关小分类' : '还没有小分类，先在上面新建一个'}</div>`;
 
   $('subList').querySelectorAll('.item').forEach(el => {
     el.onclick = e => {
-      if (e.target.dataset.act === 'del') return;
+      const act = e.target.dataset.act;
+      if (act === 'del' || act === 'edit') return;
       selectSub(Number(el.dataset.id), el.dataset.name);
     };
+  });
+  $('subList').querySelectorAll('[data-act=edit]').forEach(btn => {
+    btn.onclick = e => { e.stopPropagation(); openEditCat(Number(btn.dataset.id)); };
   });
   $('subList').querySelectorAll('[data-act=del]').forEach(btn => {
     btn.onclick = async e => {
@@ -692,186 +989,274 @@ function renderSubs() {
       if (!confirm('删除小分类会同时删除里面的图片，确定吗？')) return;
       await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' });
       if (currentTargetId === Number(btn.dataset.id)) {
-        currentTargetId = null; currentTargetName = '';
-        pendingFiles = []; renderPending();
+        currentTargetId = null; pendingFiles = []; renderPending();
         $('imgSection').style.display = 'none';
       }
       loadCategories();
     };
   });
 }
-
 $('subSearch').addEventListener('input', renderSubs);
-
-document.querySelectorAll('.swatch').forEach(sw => {
+document.querySelectorAll('#subPanel .swatch').forEach(sw => {
   sw.onclick = () => {
-    document.querySelectorAll('.swatch').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('#subPanel .swatch').forEach(x => x.classList.remove('active'));
     sw.classList.add('active');
     selectedSubColor = sw.dataset.color;
   };
 });
-
 $('createSubBtn').onclick = async () => {
   if (!currentParentId) return;
   const name = $('subName').value.trim();
-  if (!name) {
-    $('subMsg').textContent = '小分类名不能为空';
-    $('subMsg').className = 'msg err';
-    return;
-  }
+  if (!name) { $('subMsg').textContent = '小分类名不能为空'; $('subMsg').className = 'msg err'; return; }
   try {
     await api('/api/admin/categories', {
       method: 'POST',
-      body: JSON.stringify({
-        name,
-        description: $('subDesc').value.trim(),
-        color: selectedSubColor,
-        parentId: currentParentId
-      })
+      body: JSON.stringify({ name, description: $('subDesc').value.trim(), color: selectedSubColor, parentId: currentParentId })
     });
-    $('subName').value = '';
-    $('subDesc').value = '';
-    $('subMsg').textContent = '小分类已创建';
-    $('subMsg').className = 'msg ok';
+    $('subName').value = ''; $('subDesc').value = '';
+    $('subMsg').textContent = '小分类已创建'; $('subMsg').className = 'msg ok';
     loadCategories();
-  } catch (e) {
-    $('subMsg').textContent = e.message;
-    $('subMsg').className = 'msg err';
-  }
+  } catch (e) { $('subMsg').textContent = e.message; $('subMsg').className = 'msg err'; }
 };
 
+// ---- 编辑分类 ----
+function openEditCat(id) {
+  const cat = allCats.find(c => c.id === id);
+  if (!cat) return;
+  editCat = cat;
+  editCatColor = cat.color || '#6366f1';
+  editCoverData = cat.cover || '';
+  $('editCatName').value = cat.name;
+  $('editCatDesc').value = cat.description || '';
+  if (cat.parent_id) {
+    $('editCatColorWrap').style.display = 'block';
+    $('editCatCoverWrap').style.display = 'none';
+    document.querySelectorAll('#editCatColorWrap .swatch').forEach(sw => {
+      sw.classList.toggle('active', sw.dataset.color === editCatColor);
+    });
+  } else {
+    $('editCatColorWrap').style.display = 'none';
+    $('editCatCoverWrap').style.display = 'block';
+    if (editCoverData) $('editCoverPreview').innerHTML = `<img src="${editCoverData}" alt="">`;
+    else $('editCoverPreview').textContent = '无封面';
+  }
+  $('editCatMsg').textContent = '';
+  $('editCatModal').classList.add('show');
+}
+document.querySelectorAll('#editCatColorWrap .swatch').forEach(sw => {
+  sw.onclick = () => {
+    document.querySelectorAll('#editCatColorWrap .swatch').forEach(x => x.classList.remove('active'));
+    sw.classList.add('active');
+    editCatColor = sw.dataset.color;
+  };
+});
+$('editCoverInput').onchange = () => {
+  const f = $('editCoverInput').files[0]; if (!f) return;
+  $('editCoverInput').value = '';
+  openCropper(f, '裁剪大分类封面（正方形）', 360, url => {
+    editCoverData = url;
+    $('editCoverPreview').innerHTML = `<img src="${editCoverData}" alt="">`;
+  });
+};
+$('cancelEditCatBtn').onclick = () => $('editCatModal').classList.remove('show');
+$('saveEditCatBtn').onclick = async () => {
+  if (!editCat) return;
+  const name = $('editCatName').value.trim();
+  if (!name) { $('editCatMsg').textContent = '名称不能为空'; $('editCatMsg').className = 'msg err'; return; }
+  try {
+    const payload = { name, description: $('editCatDesc').value.trim() };
+    if (editCat.parent_id) payload.color = editCatColor;
+    else payload.cover = editCoverData;
+    await api('/api/admin/categories/' + editCat.id, { method: 'PUT', body: JSON.stringify(payload) });
+    $('editCatModal').classList.remove('show');
+    await loadCategories();
+    if (currentParentId) renderSubs();
+  } catch (e) { $('editCatMsg').textContent = e.message; $('editCatMsg').className = 'msg err'; }
+};
+
+// ---- 图片上传 & 水印切换 ----
 function selectSub(id, name) {
-  currentTargetId = id;
-  currentTargetName = name;
+  currentTargetId = id; currentTargetName = name;
   $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`;
   $('imgSection').style.display = 'block';
-  pendingFiles = [];
-  renderPending();
+  pendingFiles = []; renderPending();
   renderSubs();
   loadImages();
 }
 
-// ---- 图片上传 ----
 $('fileInput').onchange = () => {
-  if (!currentTargetId) {
-    alert('请先点选一个小分类');
-    $('fileInput').value = '';
-    return;
-  }
-  const files = Array.from($('fileInput').files).sort((a, b) =>
-    a.name.localeCompare(b.name, 'zh-CN', { numeric: true })
-  );
+  if (!currentTargetId) { alert('请先点选一个小分类'); $('fileInput').value = ''; return; }
+  const files = Array.from($('fileInput').files).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
   pendingFiles = files.map(f => ({ file: f, pwd: randomPwd() }));
   renderPending();
 };
-
 function renderPending() {
-  const table = $('pendingTable');
-  const btn = $('uploadBtn');
-  const randomBtn = $('randomPwdBtn');
+  const table = $('pendingTable'), btn = $('uploadBtn'), randomBtn = $('randomPwdBtn');
   if (!pendingFiles.length) {
-    table.style.display = 'none';
-    btn.style.display = 'none';
-    randomBtn.style.display = 'none';
-    $('pendingTbody').innerHTML = '';
-    return;
+    table.style.display = 'none'; btn.style.display = 'none'; randomBtn.style.display = 'none';
+    $('pendingTbody').innerHTML = ''; return;
   }
-  table.style.display = 'table';
-  btn.style.display = 'inline-block';
-  randomBtn.style.display = 'inline-block';
+  table.style.display = 'table'; btn.style.display = 'inline-block'; randomBtn.style.display = 'inline-block';
   $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `
-    <tr>
-      <td>待定 ${idx + 1}</td>
-      <td>${escapeHtml(item.file.name)}</td>
-      <td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td>
-    </tr>
+    <tr><td>待定 ${idx + 1}</td><td>${escapeHtml(item.file.name)}</td>
+    <td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td></tr>
   `).join('');
   $('pendingTbody').querySelectorAll('input').forEach(inp => {
     inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; };
   });
 }
-
 $('randomPwdBtn').onclick = () => {
-  pendingFiles.forEach(item => { item.pwd = randomPwd(); });
+  pendingFiles.forEach(item => item.pwd = randomPwd());
   renderPending();
 };
-
 $('uploadBtn').onclick = async () => {
   if (!currentTargetId) return;
   pendingFiles.forEach(item => { if (!item.pwd.trim()) item.pwd = randomPwd(); });
   renderPending();
 
+  const comboId = $('uploadComboSelect').value;
+  const previews = [];
+  $('uploadMsg').textContent = '正在生成带水印预览图……'; $('uploadMsg').className = 'msg';
+
+  for (const item of pendingFiles) {
+    const objUrl = URL.createObjectURL(item.file);
+    try {
+      const dataUrl = await renderPreviewDataUrl(objUrl, comboId, 800);
+      previews.push(dataUrl);
+    } catch (e) {
+      previews.push('');
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
   const fd = new FormData();
   fd.append('categoryId', currentTargetId);
   fd.append('passwords', JSON.stringify(pendingFiles.map(x => x.pwd.trim())));
+  fd.append('previews', JSON.stringify(previews));
+  fd.append('watermarkComboIds', JSON.stringify(pendingFiles.map(() => comboId || '')));
   pendingFiles.forEach(item => fd.append('files', item.file));
 
-  $('uploadMsg').textContent = '正在上传……';
-  $('uploadMsg').className = 'msg';
+  $('uploadMsg').textContent = '正在上传原图……';
   try {
     const r = await fetch('/api/admin/images/upload', { method: 'POST', body: fd });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || '上传失败');
     $('uploadMsg').textContent = `成功上传 ${d.images.length} 张，编号 ${d.images[0].number} 到 ${d.images[d.images.length - 1].number}`;
     $('uploadMsg').className = 'msg ok';
-    pendingFiles = [];
-    $('fileInput').value = '';
-    renderPending();
-    loadImages();
-    loadCategories();
-  } catch (e) {
-    $('uploadMsg').textContent = e.message;
-    $('uploadMsg').className = 'msg err';
-  }
+    pendingFiles = []; $('fileInput').value = ''; renderPending();
+    loadImages(); loadCategories();
+  } catch (e) { $('uploadMsg').textContent = e.message; $('uploadMsg').className = 'msg err'; }
 };
 
 async function loadImages() {
-  if (!currentTargetId) {
-    $('imgTbody').innerHTML = '';
-    return;
-  }
+  if (!currentTargetId) { $('imgTbody').innerHTML = ''; return; }
   const imgs = await api('/api/admin/categories/' + currentTargetId + '/images');
+  currentImages = imgs;
+  const comboOptions = (selected) => `<option value="">无水印</option>` + combos.map(c =>
+    `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+  ).join('');
+
   $('imgTbody').innerHTML = imgs.map(i => `
-    <tr>
+    <tr data-img-row="${i.id}">
       <td>${i.number}</td>
       <td>${escapeHtml(i.original_name)}</td>
       <td>${escapeHtml(i.plain_password || '')}</td>
-      <td>${i.enabled ? '✅ 上架' : '⛔ 下架'}</td>
+      <td>${i.claimed ? '🎁 已领取' : (i.enabled ? '✅ 在售' : '⛔ 已下架')}</td>
       <td>
         <button class="btn small" data-act="copy" data-id="${i.id}">复制文案</button>
         <button class="btn small gray" data-act="pwd" data-id="${i.id}">改密码</button>
         <button class="btn small gray" data-act="toggle" data-id="${i.id}">${i.enabled ? '下架' : '上架'}</button>
         <button class="btn small danger" data-act="del" data-id="${i.id}">删除</button>
       </td>
+      <td>
+        <select class="img-wm-select" data-id="${i.id}" style="padding:5px 7px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;max-width:130px">
+          ${comboOptions(i.watermark_combo_id)}
+        </select>
+      </td>
     </tr>
-  `).join('') || '<tr><td colspan="5" style="color:#6b7280">这个小分类还没有图片</td></tr>';
+  `).join('') || '<tr><td colspan="6" style="color:#6b7280">这个小分类还没有图片</td></tr>';
 
   $('imgTbody').querySelectorAll('button').forEach(btn => {
     btn.onclick = async () => {
       const id = Number(btn.dataset.id);
       const act = btn.dataset.act;
       if (act === 'pwd') openPwdModal(id);
-      else if (act === 'toggle') {
-        await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' });
-        loadImages(); loadCategories();
-      } else if (act === 'del') {
+      else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); loadCategories(); }
+      else if (act === 'del') {
         if (!confirm('确定删除这张图？')) return;
         await api('/api/admin/images/' + id, { method: 'DELETE' });
         loadImages(); loadCategories();
       } else if (act === 'copy') {
-        const item = imgs.find(x => x.id === id);
-        if (!item) return;
+        const item = imgs.find(x => x.id === id); if (!item) return;
         const text =
+          '店铺ID：' + me.shop_id + '\n' +
           '分类：' + currentParentName + ' / ' + currentTargetName + '\n' +
           '网站：' + location.origin + '\n' +
           '编号：' + item.number + '\n' +
           '密码：' + (item.plain_password || '') + '\n' +
-          '打开网站，点进对应大分类和小分类，输入编号和密码就能下载。';
+          '打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。';
         copyText(text, btn);
       }
     };
   });
+
+  $('imgTbody').querySelectorAll('.img-wm-select').forEach(sel => {
+    sel.onchange = async () => {
+      const imgId = Number(sel.dataset.id);
+      const comboId = sel.value || '';
+      sel.disabled = true;
+      $('batchWmMsg').textContent = `正在为图片 #${imgId} 重新生成水印预览……`;
+      $('batchWmMsg').className = 'msg';
+      try {
+        const imgEl = await loadRawAsImage(imgId);
+        const dataUrl = await renderPreviewDataUrl(imgEl, comboId, 800);
+        await api('/api/admin/images/' + imgId + '/preview', {
+          method: 'PUT',
+          body: JSON.stringify({ previewDataUrl: dataUrl, watermarkComboId: comboId })
+        });
+        $('batchWmMsg').textContent = `图片 #${imgId} 水印已切换`;
+        $('batchWmMsg').className = 'msg ok';
+        const target = currentImages.find(x => x.id === imgId);
+        if (target) {
+          target.watermark_combo_id = comboId;
+          target.has_preview = true;
+        }
+      } catch (e) {
+        $('batchWmMsg').textContent = e.message;
+        $('batchWmMsg').className = 'msg err';
+      } finally {
+        sel.disabled = false;
+      }
+    };
+  });
 }
+
+$('applyBatchWmBtn').onclick = async () => {
+  if (!currentImages.length) { $('batchWmMsg').textContent = '当前分类没有图片'; $('batchWmMsg').className = 'msg err'; return; }
+  const comboId = $('batchComboSelect').value || '';
+  $('batchWmMsg').textContent = `开始批量应用水印到 ${currentImages.length} 张图，请稍等……`;
+  $('batchWmMsg').className = 'msg';
+  try {
+    let done = 0;
+    for (const item of currentImages) {
+      const imgEl = await loadRawAsImage(item.id);
+      const dataUrl = await renderPreviewDataUrl(imgEl, comboId, 800);
+      await api('/api/admin/images/' + item.id + '/preview', {
+        method: 'PUT',
+        body: JSON.stringify({ previewDataUrl: dataUrl, watermarkComboId: comboId })
+      });
+      done++;
+      $('batchWmMsg').textContent = `正在批量应用 ${done} / ${currentImages.length}……`;
+    }
+    $('batchWmMsg').textContent = '本小分类全部图片水印已应用';
+    $('batchWmMsg').className = 'msg ok';
+    loadImages();
+  } catch (e) {
+    $('batchWmMsg').textContent = e.message;
+    $('batchWmMsg').className = 'msg err';
+  }
+};
 
 function openPwdModal(id) {
   currentImgId = id;
@@ -889,6 +1274,102 @@ $('savePwdBtn').onclick = async () => {
   $('pwdModal').classList.remove('show');
   loadImages();
 };
+
+// ---- 订单核验 ----
+$('refreshOrdersBtn').onclick = loadOrders;
+async function loadOrders() {
+  if (!me) return;
+  try {
+    const orders = await api('/api/admin/orders');
+    $('orderList').innerHTML = orders.map(o => {
+      const badgeClass = o.status === 'pending' ? 'pending' : (o.status === 'confirmed' ? 'confirmed' : 'rejected');
+      const badgeText = o.status === 'pending' ? '待核验' : (o.status === 'confirmed' ? '已确认' : '已拒绝');
+      return `
+        <div class="order-card">
+          <div class="order-head">
+            <div style="font-weight:700">订单 #${o.id} · ${escapeHtml(o.parent_name || '')} / ${escapeHtml(o.sub_name || '')} · 编号 ${o.image_number}</div>
+            <span class="badge ${badgeClass}">${badgeText}</span>
+          </div>
+          <div style="font-size:13px;color:#4b5563">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div>
+          <div style="font-size:12px;color:#6b7280;margin-top:4px">提交时间：${new Date(o.created_at).toLocaleString()}</div>
+          <div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div>
+          <div class="row" style="margin-top:10px">
+            ${o.status === 'pending' ? `
+              <button class="btn small" data-order-confirm="${o.id}">确认收款并下架</button>
+              <button class="btn danger small" data-order-reject="${o.id}">拒绝</button>
+            ` : ''}
+            ${o.status === 'confirmed' ? `
+              <button class="btn small gray" data-order-copy="${o.id}">复制发货文案</button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('') || '<div style="color:#9ca3af;font-size:13px">还没有订单</div>';
+
+    $('orderList').querySelectorAll('[data-view-shot]').forEach(img => {
+      img.onclick = () => {
+        $('viewerImg').src = img.dataset.viewShot;
+        $('imgViewerModal').classList.add('show');
+      };
+    });
+
+    $('orderList').querySelectorAll('[data-order-confirm]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm('确认已经收到这笔钱？确认后这张图会自动下架。')) return;
+        btn.disabled = true;
+        try {
+          const d = await api('/api/admin/orders/' + btn.dataset.orderConfirm + '/confirm', { method: 'POST' });
+          const dl = d.delivery || {};
+          const text =
+            '店铺ID：' + (dl.shop_id || me.shop_id) + '\n' +
+            '分类：' + (dl.parentName || '') + ' / ' + (dl.subName || '') + '\n' +
+            '网站：' + location.origin + '\n' +
+            '编号：' + dl.number + '\n' +
+            '密码：' + (dl.password || '') + '\n' +
+            '打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。';
+          $('deliverText').value = text;
+          $('deliverModal').classList.add('show');
+          await loadOrders();
+          await loadCategories();
+          if (currentTargetId) loadImages();
+        } catch (e) {
+          alert(e.message);
+          btn.disabled = false;
+        }
+      };
+    });
+
+    $('orderList').querySelectorAll('[data-order-reject]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm('确定拒绝这个订单？')) return;
+        await api('/api/admin/orders/' + btn.dataset.orderReject + '/reject', { method: 'POST' });
+        loadOrders();
+      };
+    });
+
+    $('orderList').querySelectorAll('[data-order-copy]').forEach(btn => {
+      btn.onclick = () => {
+        const order = orders.find(o => String(o.id) === String(btn.dataset.orderCopy));
+        if (!order) return;
+        const text =
+          '店铺ID：' + me.shop_id + '\n' +
+          '分类：' + (order.parent_name || '') + ' / ' + (order.sub_name || '') + '\n' +
+          '网站：' + location.origin + '\n' +
+          '编号：' + order.image_number + '\n' +
+          '密码：' + (order.password || '') + '\n' +
+          '打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。';
+        $('deliverText').value = text;
+        $('deliverModal').classList.add('show');
+      };
+    });
+  } catch (e) {
+    $('orderList').innerHTML = `<div style="color:#dc2626;font-size:13px">${escapeHtml(e.message)}</div>`;
+  }
+}
+
+$('closeDeliverBtn').onclick = () => $('deliverModal').classList.remove('show');
+$('copyDeliverBtn').onclick = e => copyText($('deliverText').value, e.target);
+$('viewerCloseBtn').onclick = () => $('imgViewerModal').classList.remove('show');
 
 renderParentCoverPreview();
 checkLogin();
