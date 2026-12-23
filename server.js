@@ -506,4 +506,110 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
     .filter(o => o.seller_id === sellerId)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     .map(o => {
-      const img = db.images.find(i => i.id === o.ima
+      const img = db.images.find(i => i.id === o.image_id);
+      let parentName = '';
+      let subName = '';
+      if(img){
+        const cat = db.categories.find(c=>c.id === img.category_id);
+        if(cat){
+          subName = cat.name || '';
+          if(cat.parent_id){
+            const pCat = db.categories.find(c=>c.id === cat.parent_id);
+            parentName = pCat ? pCat.name : '';
+          }
+        }
+      }
+      return {
+        id: o.id,
+        status: o.status,
+        buyer_wechat: o.buyer_wechat || '',
+        created_at: o.created_at,
+        screenshot_url: o.screenshot_url || '',
+        image_number: img ? img.number : '-',
+        parent_name: parentName,
+        sub_name: subName,
+        image_id: o.image_id
+      };
+    });
+  res.json(list);
+});
+
+app.post('/api/admin/orders/:id/confirm', requireAdmin, async (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const o = db.orders.find(x=>x.id === Number(req.params.id) && x.seller_id === sellerId);
+  if(!o) return res.status(404).json({error:"订单不存在"});
+  if(o.status !== 'pending') return res.status(400).json({error:"订单状态不对"});
+  const img = db.images.find(i=>i.id === o.image_id && i.seller_id === sellerId);
+  if(img){
+    img.enabled = 0;
+    img.claimed = 1;
+  }
+  o.status = 'confirmed';
+  saveDB(db);
+  const admin = db.admins.find(a=>a.id === sellerId);
+  res.json({
+    ok:true,
+    delivery:{
+      shop_id: admin.shop_id,
+      parentName: img ? (()=>{
+        const cat = db.categories.find(c=>c.id===img.category_id);
+        if(cat?.parent_id){
+          const p = db.categories.find(c=>c.id===cat.parent_id);
+          return p?.name||'';
+        }
+        return '';
+      })() : '',
+      subName: img ? (()=>{
+        const cat = db.categories.find(c=>c.id===img.category_id);
+        return cat?.name||'';
+      })() : '',
+      number: img?.number||'',
+      password: img?.plain_password||''
+    }
+  });
+});
+
+app.post('/api/admin/orders/:id/reject', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const o = db.orders.find(x=>x.id === Number(req.params.id) && x.seller_id === sellerId);
+  if(!o) return res.status(404).json({error:"订单不存在"});
+  if(o.status !== 'pending') return res.status(400).json({error:"订单状态不对"});
+  o.status = 'rejected';
+  saveDB(db);
+  res.json({ok:true});
+});
+
+//页面路由
+app.get('/admin', (req, res, next) => {
+  const fp = path.join(__dirname, 'seller.html');
+  res.sendFile(fp, (err) => {
+    if (err) {
+      console.log('admin页面读取错误', err);
+      next(err);
+    }
+  });
+});
+
+app.get('/', (req, res, next) => {
+  const fp = path.join(__dirname, 'buyer.html');
+  res.sendFile(fp, (err) => {
+    if (err) {
+      console.log('首页页面读取错误', err);
+      next(err);
+    }
+  });
+});
+
+//404兜底
+app.use((req, res) => {
+  res.status(404).json({
+    path: req.path,
+    message: "该路径不存在"
+  });
+});
+
+app.listen(PORT, '0.0.0.0', ()=>{
+  console.log(`Server listen on port ${PORT}`);
+});
