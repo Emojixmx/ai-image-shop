@@ -7,30 +7,34 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;color:#1f2937}
-.wrap{max-width:1100px;margin:0 auto;padding:28px 14px 40px}
-header{text-align:center;color:#fff;margin-bottom:22px}
+.wrap{max-width:1100px;margin:0 auto;padding:26px 14px 40px}
+header{text-align:center;color:#fff;margin-bottom:18px}
 header h1{font-size:28px;margin-bottom:6px;letter-spacing:1px}
 header p{opacity:.85;font-size:14px}
-.search-box{max-width:420px;margin:0 auto 22px}
+.search-box{max-width:420px;margin:0 auto 20px}
 .search-box input{width:100%;padding:12px 16px;border:none;border-radius:999px;font-size:15px;outline:none;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.crumb{display:flex;align-items:center;gap:10px;margin-bottom:16px;color:#fff}
+.crumb button{border:none;background:rgba(255,255,255,.22);color:#fff;padding:8px 12px;border-radius:10px;font-size:14px;cursor:pointer}
+.crumb button:hover{background:rgba(255,255,255,.32)}
+.crumb .title{font-size:17px;font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 @media (min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:16px}}
 @media (min-width:920px){.grid{grid-template-columns:repeat(4,1fr);gap:18px}}
-.card{background:#fff;border-radius:14px;padding:16px 14px;cursor:pointer;transition:.22s;box-shadow:0 8px 22px rgba(0,0,0,.12);position:relative;overflow:hidden;min-height:132px;display:flex;flex-direction:column}
-.card:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(0,0,0,.2)}
-.card::before{content:'';position:absolute;top:0;left:0;right:0;height:5px;background:var(--c,#6366f1)}
-.card h3{font-size:16px;margin:8px 0 6px;word-break:break-all;line-height:1.35}
-.card p{font-size:12px;color:#6b7280;line-height:1.5;flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card .meta{margin-top:10px;font-size:11px;color:#9ca3af;display:flex;justify-content:space-between;align-items:center}
+.block{background:var(--c,#6366f1);border-radius:18px;min-height:122px;padding:14px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.18);transition:.22s;color:#fff}
+.block:hover{transform:translateY(-4px) scale(1.02);box-shadow:0 16px 34px rgba(0,0,0,.25)}
+.block::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,0) 55%,rgba(0,0,0,.18));pointer-events:none}
+.block .inner{position:relative;z-index:1;width:100%}
+.block .name{font-size:18px;font-weight:800;line-height:1.35;text-shadow:0 2px 6px rgba(0,0,0,.28);word-break:break-all}
+.block .sub{margin-top:8px;font-size:12px;opacity:.92;font-weight:500}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .modal.show{display:flex}
 .modal-box{background:#fff;border-radius:18px;padding:24px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .modal-box h2{font-size:19px;margin-bottom:16px}
 .field{margin-bottom:14px}
 .field label{display:block;font-size:13px;color:#4b5563;margin-bottom:6px}
-.field input{width:100%;padding:11px 13px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:15px;outline:none;transition:.2s}
+.field input{width:100%;padding:11px 13px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:15px;outline:none}
 .field input:focus{border-color:#6366f1;box-shadow:0 0 0 3px rgba(99,102,241,.15)}
-.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#6366f1;color:#fff;font-size:15px;font-weight:600;cursor:pointer;transition:.2s}
+.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#6366f1;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
 .btn:hover{background:#4f46e5}
 .btn.ghost{background:#f3f4f6;color:#4b5563;margin-top:8px}
 .msg{margin-top:12px;font-size:14px;min-height:20px;text-align:center}
@@ -51,8 +55,13 @@ header p{opacity:.85;font-size:14px}
     <input id="searchInput" type="text" placeholder="搜索分类名称...">
   </div>
 
+  <div id="crumb" class="crumb" style="display:none">
+    <button id="backBtn">← 返回大分类</button>
+    <span class="title" id="parentTitle"></span>
+  </div>
+
   <div id="grid" class="grid"></div>
-  <div id="empty" class="empty" style="display:none">还没有分类，卖家正在准备中～</div>
+  <div id="empty" class="empty" style="display:none"></div>
 </div>
 
 <div class="modal" id="modal">
@@ -77,59 +86,118 @@ header p{opacity:.85;font-size:14px}
 
 <script>
 let currentCat = null;
-let allCategories = [];
+let allTop = [];
+let currentChildren = [];
+let currentParentId = null;
 const grid = document.getElementById('grid');
 const modal = document.getElementById('modal');
 const msg = document.getElementById('msg');
 const searchInput = document.getElementById('searchInput');
+const crumb = document.getElementById('crumb');
+const parentTitle = document.getElementById('parentTitle');
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-async function loadCategories() {
+async function loadTop() {
   const r = await fetch('/api/categories');
-  allCategories = await r.json();
-  renderCategories();
+  allTop = await r.json();
+  currentParentId = null;
+  crumb.style.display = 'none';
+  renderTop();
 }
 
-function renderCategories() {
+function renderTop() {
   const keyword = searchInput.value.trim().toLowerCase();
-  const cats = allCategories.filter(c =>
+  const cats = allTop.filter(c =>
     !keyword ||
     (c.name && c.name.toLowerCase().includes(keyword)) ||
     (c.description && c.description.toLowerCase().includes(keyword))
   );
 
-  if (!allCategories.length) {
+  if (!allTop.length) {
     document.getElementById('empty').style.display = 'block';
     document.getElementById('empty').textContent = '还没有分类，卖家正在准备中～';
     grid.innerHTML = '';
     return;
   }
-
   if (!cats.length) {
     document.getElementById('empty').style.display = 'block';
     document.getElementById('empty').textContent = '没有找到相关分类';
     grid.innerHTML = '';
     return;
   }
-
   document.getElementById('empty').style.display = 'none';
   grid.innerHTML = cats.map(c => `
-    <div class="card" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
-      <h3>${escapeHtml(c.name)}</h3>
-      <p>${escapeHtml(c.description || '点击进入，输入编号和密码下载')}</p>
-      <div class="meta"><span>${c.imageCount} 张</span><span>进入 →</span></div>
+    <div class="block" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}" data-sub="${c.subCount}">
+      <div class="inner">
+        <div class="name">${escapeHtml(c.name)}</div>
+        <div class="sub">${c.subCount ? c.subCount + ' 个小分类' : c.imageCount + ' 张图'}</div>
+      </div>
     </div>
   `).join('');
 
-  grid.querySelectorAll('.card').forEach(el => {
+  grid.querySelectorAll('.block').forEach(el => {
+    el.onclick = () => {
+      const id = Number(el.dataset.id);
+      const name = el.dataset.name;
+      const subCount = Number(el.dataset.sub);
+      if (subCount > 0) {
+        openParent(id, name);
+      } else {
+        openModal(id, name);
+      }
+    };
+  });
+}
+
+async function openParent(id, name) {
+  currentParentId = id;
+  const r = await fetch('/api/categories/' + id + '/children');
+  currentChildren = await r.json();
+  parentTitle.textContent = name;
+  crumb.style.display = 'flex';
+  renderChildren();
+}
+
+function renderChildren() {
+  const keyword = searchInput.value.trim().toLowerCase();
+  const cats = currentChildren.filter(c =>
+    !keyword ||
+    (c.name && c.name.toLowerCase().includes(keyword)) ||
+    (c.description && c.description.toLowerCase().includes(keyword))
+  );
+  if (!cats.length) {
+    document.getElementById('empty').style.display = 'block';
+    document.getElementById('empty').textContent = '没有找到相关小分类';
+    grid.innerHTML = '';
+    return;
+  }
+  document.getElementById('empty').style.display = 'none';
+  grid.innerHTML = cats.map(c => `
+    <div class="block" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
+      <div class="inner">
+        <div class="name">${escapeHtml(c.name)}</div>
+        <div class="sub">${c.imageCount} 张图 · 点击下载</div>
+      </div>
+    </div>
+  `).join('');
+
+  grid.querySelectorAll('.block').forEach(el => {
     el.onclick = () => openModal(Number(el.dataset.id), el.dataset.name);
   });
 }
 
-searchInput.addEventListener('input', renderCategories);
+document.getElementById('backBtn').onclick = () => {
+  searchInput.value = '';
+  loadTop();
+};
+
+searchInput.addEventListener('input', () => {
+  if (currentParentId) renderChildren();
+  else renderTop();
+});
 
 function openModal(id, name) {
   currentCat = id;
@@ -180,7 +248,7 @@ document.getElementById('downloadBtn').onclick = async () => {
   }
 };
 
-loadCategories();
+loadTop();
 </script>
 </body>
 </html>
