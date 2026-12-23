@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 图片小铺</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;color:#1f2937}
+.wrap{max-width:1100px;margin:0 auto;padding:40px 16px}
+header{text-align:center;color:#fff;margin-bottom:40px}
+header h1{font-size:34px;margin-bottom:8px;letter-spacing:1px}
+header p{opacity:.85;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px}
+.card{background:#fff;border-radius:16px;padding:24px;cursor:pointer;transition:.25s;box-shadow:0 8px 24px rgba(0,0,0,.12);position:relative;overflow:hidden}
+.card:hover{transform:translateY(-4px);box-shadow:0 14px 32px rgba(0,0,0,.2)}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:5px;background:var(--c,#6366f1)}
+.card h3{font-size:19px;margin:10px 0 8px}
+.card p{font-size:13px;color:#6b7280;line-height:1.6;min-height:40px}
+.card .meta{margin-top:14px;font-size:12px;color:#9ca3af;display:flex;justify-content:space-between}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.show{display:flex}
+.modal-box{background:#fff;border-radius:18px;padding:28px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal-box h2{font-size:20px;margin-bottom:18px}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;color:#4b5563;margin-bottom:6px}
+.field input{width:100%;padding:11px 13px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:15px;outline:none;transition:.2s}
+.field input:focus{border-color:#6366f1;box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#6366f1;color:#fff;font-size:15px;font-weight:600;cursor:pointer;transition:.2s}
+.btn:hover{background:#4f46e5}
+.btn.ghost{background:#f3f4f6;color:#4b5563;margin-top:8px}
+.msg{margin-top:12px;font-size:14px;min-height:20px;text-align:center}
+.msg.ok{color:#059669}
+.msg.err{color:#dc2626}
+.empty{text-align:center;color:#fff;padding:60px 0;opacity:.85}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 图片小铺</h1>
+    <p>选择分类 → 输入编号和密码 → 立即下载</p>
+  </header>
+  <div id="grid" class="grid"></div>
+  <div id="empty" class="empty" style="display:none">还没有分类，卖家正在准备中～</div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <h2 id="modalTitle">下载图片</h2>
+    <div class="field">
+      <label>图片编号</label>
+      <input id="numInput" type="number" min="1" placeholder="例如 15">
+    </div>
+    <div class="field">
+      <label>下载密码</label>
+      <input id="pwdInput" type="text" placeholder="输入卖家给你的密码">
+    </div>
+    <button class="btn" id="downloadBtn">确认下载</button>
+    <button class="btn ghost" id="closeBtn">取消</button>
+    <div class="msg" id="msg"></div>
+  </div>
+</div>
+
+<script>
+let currentCat = null;
+const grid = document.getElementById('grid');
+const modal = document.getElementById('modal');
+const msg = document.getElementById('msg');
+
+async function loadCategories() {
+  const r = await fetch('/api/categories');
+  const cats = await r.json();
+  if (!cats.length) { document.getElementById('empty').style.display = 'block'; return; }
+  grid.innerHTML = cats.map(c => `
+    <div class="card" style="--c:${c.color}" data-id="${c.id}" data-name="${c.name}">
+      <h3>${c.name}</h3>
+      <p>${c.description || '点击进入，输入编号和密码下载'}</p>
+      <div class="meta"><span>共 ${c.imageCount} 张</span><span>点击进入 →</span></div>
+    </div>
+  `).join('');
+  grid.querySelectorAll('.card').forEach(el => {
+    el.onclick = () => openModal(Number(el.dataset.id), el.dataset.name);
+  });
+}
+
+function openModal(id, name) {
+  currentCat = id;
+  document.getElementById('modalTitle').textContent = name + ' · 下载图片';
+  document.getElementById('numInput').value = '';
+  document.getElementById('pwdInput').value = '';
+  msg.textContent = ''; msg.className = 'msg';
+  modal.classList.add('show');
+}
+
+document.getElementById('closeBtn').onclick = () => modal.classList.remove('show');
+
+document.getElementById('downloadBtn').onclick = async () => {
+  const number = document.getElementById('numInput').value.trim();
+  const password = document.getElementById('pwdInput').value;
+  if (!number || !password) { msg.textContent = '请填写编号和密码'; msg.className = 'msg err'; return; }
+  msg.textContent = '正在验证……'; msg.className = 'msg';
+  try {
+    const r = await fetch('/api/download', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ categoryId: currentCat, number: Number(number), password })
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.error || '验证失败');
+    }
+    const blob = await r.blob();
+    const cd = r.headers.get('Content-Disposition') || '';
+    let fname = '图片-' + number;
+    const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i);
+    if (m) fname = decodeURIComponent(m[1].replace(/"/g, ''));
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    msg.textContent = '下载成功'; msg.className = 'msg ok';
+  } catch (e) {
+    msg.textContent = e.message || '编号或密码不对'; msg.className = 'msg err';
+  }
+};
+
+loadCategories();
+</script>
+</body>
+</html>
