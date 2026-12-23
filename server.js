@@ -506,4 +506,4 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
     .filter(o => o.seller_id === sellerId)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     .map(o => {
-      const img = db.images.find(i => i.id === o.ima
+      const img = db.images.find(i => i.id === o.ima)
