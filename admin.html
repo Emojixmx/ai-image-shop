@@ -25,9 +25,10 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 .panel h2{font-size:16px;margin-bottom:14px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .row input,.row select{flex:1;min-width:140px}
+.table-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:8px;border-bottom:1px solid #f0f0f0;text-align:left;vertical-align:middle}
-th{color:#6b7280;font-weight:500;font-size:13px}
+th{color:#6b7280;font-weight:500;font-size:13px;white-space:nowrap}
 .msg{font-size:13px;margin-top:8px;min-height:18px}
 .msg.ok{color:#059669}.msg.err{color:#dc2626}
 .cat-item{display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid #eee;border-radius:10px;margin-bottom:8px;cursor:pointer;transition:.2s}
@@ -38,7 +39,7 @@ th{color:#6b7280;font-weight:500;font-size:13px}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .modal.show{display:flex}
 .modal-box{background:#fff;border-radius:16px;padding:24px;width:100%;max-width:440px}
-.pwd-input{width:110px;padding:5px 7px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px}
+.pwd-input{width:120px;padding:5px 7px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px}
 </style>
 </head>
 <body>
@@ -78,23 +79,27 @@ th{color:#6b7280;font-weight:500;font-size:13px}
 
       <div class="row" style="margin-bottom:10px">
         <input type="file" id="fileInput" multiple accept="image/*" style="flex:1">
-        <button class="btn gray small" id="randomPwdBtn">随机填未填密码</button>
+        <button class="btn gray small" id="randomPwdBtn" style="display:none">全部重新随机</button>
       </div>
 
-      <table id="pendingTable" style="display:none;margin-bottom:10px">
-        <thead><tr><th>将要编号</th><th>文件名</th><th>设置密码</th></tr></thead>
-        <tbody id="pendingTbody"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table id="pendingTable" style="display:none;margin-bottom:10px">
+          <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码（可改）</th></tr></thead>
+          <tbody id="pendingTbody"></tbody>
+        </table>
+      </div>
 
       <button class="btn" id="uploadBtn" style="display:none">上传并自动编号</button>
       <div class="msg" id="uploadMsg"></div>
 
       <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
 
-      <table>
-        <thead><tr><th>编号</th><th>文件名</th><th>密码</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody id="imgTbody"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>编号</th><th>文件名</th><th>密码</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="imgTbody"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
@@ -272,26 +277,30 @@ $('fileInput').onchange = () => {
   const files = Array.from($('fileInput').files).sort((a, b) =>
     a.name.localeCompare(b.name, 'zh-CN', { numeric: true })
   );
-  pendingFiles = files.map(f => ({ file: f, pwd: '' }));
+  // 选完图自动给每张图生成随机密码
+  pendingFiles = files.map(f => ({ file: f, pwd: randomPwd() }));
   renderPending();
 };
 
 function renderPending() {
   const table = $('pendingTable');
   const btn = $('uploadBtn');
+  const randomBtn = $('randomPwdBtn');
   if (!pendingFiles.length) {
     table.style.display = 'none';
     btn.style.display = 'none';
+    randomBtn.style.display = 'none';
     $('pendingTbody').innerHTML = '';
     return;
   }
   table.style.display = 'table';
   btn.style.display = 'inline-block';
+  randomBtn.style.display = 'inline-block';
   $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `
     <tr>
       <td>待定 ${idx + 1}</td>
       <td>${escapeHtml(item.file.name)}</td>
-      <td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}" placeholder="填密码"></td>
+      <td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}" placeholder="随机密码"></td>
     </tr>
   `).join('');
   $('pendingTbody').querySelectorAll('input').forEach(inp => {
@@ -303,19 +312,19 @@ function renderPending() {
 
 $('randomPwdBtn').onclick = () => {
   pendingFiles.forEach(item => {
-    if (!item.pwd.trim()) item.pwd = randomPwd();
+    item.pwd = randomPwd();
   });
   renderPending();
 };
 
 $('uploadBtn').onclick = async () => {
   if (!currentCatId) return;
-  const missing = pendingFiles.find(x => !x.pwd.trim());
-  if (missing) {
-    $('uploadMsg').textContent = '有图片还没填密码，可以点“随机填未填密码”';
-    $('uploadMsg').className = 'msg err';
-    return;
-  }
+  // 如果某张被清空了，自动补一个随机密码
+  pendingFiles.forEach(item => {
+    if (!item.pwd.trim()) item.pwd = randomPwd();
+  });
+  renderPending();
+
   const fd = new FormData();
   fd.append('categoryId', currentCatId);
   fd.append('passwords', JSON.stringify(pendingFiles.map(x => x.pwd.trim())));
