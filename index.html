@@ -7,21 +7,25 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;color:#1f2937}
-.wrap{max-width:1100px;margin:0 auto;padding:40px 16px}
-header{text-align:center;color:#fff;margin-bottom:40px}
-header h1{font-size:34px;margin-bottom:8px;letter-spacing:1px}
-header p{opacity:.85;font-size:15px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px}
-.card{background:#fff;border-radius:16px;padding:24px;cursor:pointer;transition:.25s;box-shadow:0 8px 24px rgba(0,0,0,.12);position:relative;overflow:hidden}
-.card:hover{transform:translateY(-4px);box-shadow:0 14px 32px rgba(0,0,0,.2)}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 14px 40px}
+header{text-align:center;color:#fff;margin-bottom:22px}
+header h1{font-size:28px;margin-bottom:6px;letter-spacing:1px}
+header p{opacity:.85;font-size:14px}
+.search-box{max-width:420px;margin:0 auto 22px}
+.search-box input{width:100%;padding:12px 16px;border:none;border-radius:999px;font-size:15px;outline:none;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media (min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:16px}}
+@media (min-width:920px){.grid{grid-template-columns:repeat(4,1fr);gap:18px}}
+.card{background:#fff;border-radius:14px;padding:16px 14px;cursor:pointer;transition:.22s;box-shadow:0 8px 22px rgba(0,0,0,.12);position:relative;overflow:hidden;min-height:132px;display:flex;flex-direction:column}
+.card:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(0,0,0,.2)}
 .card::before{content:'';position:absolute;top:0;left:0;right:0;height:5px;background:var(--c,#6366f1)}
-.card h3{font-size:19px;margin:10px 0 8px}
-.card p{font-size:13px;color:#6b7280;line-height:1.6;min-height:40px}
-.card .meta{margin-top:14px;font-size:12px;color:#9ca3af;display:flex;justify-content:space-between}
+.card h3{font-size:16px;margin:8px 0 6px;word-break:break-all;line-height:1.35}
+.card p{font-size:12px;color:#6b7280;line-height:1.5;flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .meta{margin-top:10px;font-size:11px;color:#9ca3af;display:flex;justify-content:space-between;align-items:center}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .modal.show{display:flex}
-.modal-box{background:#fff;border-radius:18px;padding:28px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
-.modal-box h2{font-size:20px;margin-bottom:18px}
+.modal-box{background:#fff;border-radius:18px;padding:24px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal-box h2{font-size:19px;margin-bottom:16px}
 .field{margin-bottom:14px}
 .field label{display:block;font-size:13px;color:#4b5563;margin-bottom:6px}
 .field input{width:100%;padding:11px 13px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:15px;outline:none;transition:.2s}
@@ -32,7 +36,8 @@ header p{opacity:.85;font-size:15px}
 .msg{margin-top:12px;font-size:14px;min-height:20px;text-align:center}
 .msg.ok{color:#059669}
 .msg.err{color:#dc2626}
-.empty{text-align:center;color:#fff;padding:60px 0;opacity:.85}
+.tip{font-size:12px;color:#6b7280;margin-top:10px;line-height:1.6;background:#f8fafc;padding:10px;border-radius:10px}
+.empty{text-align:center;color:#fff;padding:50px 0;opacity:.85;font-size:15px}
 </style>
 </head>
 <body>
@@ -41,6 +46,11 @@ header p{opacity:.85;font-size:15px}
     <h1>AI 图片小铺</h1>
     <p>选择分类 → 输入编号和密码 → 立即下载</p>
   </header>
+
+  <div class="search-box">
+    <input id="searchInput" type="text" placeholder="搜索分类名称...">
+  </div>
+
   <div id="grid" class="grid"></div>
   <div id="empty" class="empty" style="display:none">还没有分类，卖家正在准备中～</div>
 </div>
@@ -59,30 +69,67 @@ header p{opacity:.85;font-size:15px}
     <button class="btn" id="downloadBtn">确认下载</button>
     <button class="btn ghost" id="closeBtn">取消</button>
     <div class="msg" id="msg"></div>
+    <div class="tip">
+      提示：下载后如果相册没看到，请到手机“文件管理 / 下载”里找“图片-编号.jpg”。微信里打开的话，建议点右上角“在浏览器打开”再下载。
+    </div>
   </div>
 </div>
 
 <script>
 let currentCat = null;
+let allCategories = [];
 const grid = document.getElementById('grid');
 const modal = document.getElementById('modal');
 const msg = document.getElementById('msg');
+const searchInput = document.getElementById('searchInput');
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 
 async function loadCategories() {
   const r = await fetch('/api/categories');
-  const cats = await r.json();
-  if (!cats.length) { document.getElementById('empty').style.display = 'block'; return; }
+  allCategories = await r.json();
+  renderCategories();
+}
+
+function renderCategories() {
+  const keyword = searchInput.value.trim().toLowerCase();
+  const cats = allCategories.filter(c =>
+    !keyword ||
+    (c.name && c.name.toLowerCase().includes(keyword)) ||
+    (c.description && c.description.toLowerCase().includes(keyword))
+  );
+
+  if (!allCategories.length) {
+    document.getElementById('empty').style.display = 'block';
+    document.getElementById('empty').textContent = '还没有分类，卖家正在准备中～';
+    grid.innerHTML = '';
+    return;
+  }
+
+  if (!cats.length) {
+    document.getElementById('empty').style.display = 'block';
+    document.getElementById('empty').textContent = '没有找到相关分类';
+    grid.innerHTML = '';
+    return;
+  }
+
+  document.getElementById('empty').style.display = 'none';
   grid.innerHTML = cats.map(c => `
-    <div class="card" style="--c:${c.color}" data-id="${c.id}" data-name="${c.name}">
-      <h3>${c.name}</h3>
-      <p>${c.description || '点击进入，输入编号和密码下载'}</p>
-      <div class="meta"><span>共 ${c.imageCount} 张</span><span>点击进入 →</span></div>
+    <div class="card" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
+      <h3>${escapeHtml(c.name)}</h3>
+      <p>${escapeHtml(c.description || '点击进入，输入编号和密码下载')}</p>
+      <div class="meta"><span>${c.imageCount} 张</span><span>进入 →</span></div>
     </div>
   `).join('');
+
   grid.querySelectorAll('.card').forEach(el => {
     el.onclick = () => openModal(Number(el.dataset.id), el.dataset.name);
   });
 }
+
+searchInput.addEventListener('input', renderCategories);
 
 function openModal(id, name) {
   currentCat = id;
@@ -98,11 +145,17 @@ document.getElementById('closeBtn').onclick = () => modal.classList.remove('show
 document.getElementById('downloadBtn').onclick = async () => {
   const number = document.getElementById('numInput').value.trim();
   const password = document.getElementById('pwdInput').value;
-  if (!number || !password) { msg.textContent = '请填写编号和密码'; msg.className = 'msg err'; return; }
-  msg.textContent = '正在验证……'; msg.className = 'msg';
+  if (!number || !password) {
+    msg.textContent = '请填写编号和密码';
+    msg.className = 'msg err';
+    return;
+  }
+  msg.textContent = '正在验证……';
+  msg.className = 'msg';
   try {
     const r = await fetch('/api/download', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ categoryId: currentCat, number: Number(number), password })
     });
     if (!r.ok) {
@@ -119,9 +172,11 @@ document.getElementById('downloadBtn').onclick = async () => {
     a.href = url; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    msg.textContent = '下载成功'; msg.className = 'msg ok';
+    msg.textContent = '下载成功';
+    msg.className = 'msg ok';
   } catch (e) {
-    msg.textContent = e.message || '编号或密码不对'; msg.className = 'msg err';
+    msg.textContent = e.message || '编号或密码不对';
+    msg.className = 'msg err';
   }
 };
 
