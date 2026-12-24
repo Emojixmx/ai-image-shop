@@ -77,6 +77,11 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 .badge.pending{background:#fef3c7;color:#92400e}
 .badge.confirmed{background:#d1fae5;color:#065f46}
 .badge.rejected{background:#fee2e2;color:#991b1b}
+.order-items{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.order-item{display:flex;gap:8px;align-items:center;border:1px solid #f0f0f0;border-radius:8px;padding:6px}
+.order-item img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;flex-shrink:0}
+.order-item .oi-info{font-size:11px;color:#4b5563;min-width:0}
+.order-item .oi-info b{font-size:12px;color:#1f2937}
 .order-shot{max-width:96px;max-height:96px;border-radius:8px;border:1px solid #e5e7eb;cursor:pointer;object-fit:cover;margin-top:4px}
 .layer-row{border-top:1px dashed #eee;padding:7px 0;font-size:11px}
 .layer-row.active-layer{background:#eef2ff;border-radius:8px;padding:7px 5px}
@@ -93,7 +98,6 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 #cropCanvas{width:220px;height:220px;border-radius:12px;background:#111827;touch-action:none;cursor:grab}
 .crop-range{width:100%;margin:6px 0 10px}
 
-/* 手机端 3 列紧凑图片卡片 + 拖动手柄 + 多选框 */
 .img-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
 @media (min-width:620px){.img-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}}
 .img-card{position:relative;border:1px solid #e5e7eb;border-radius:8px;background:#fff;overflow:hidden;min-width:0}
@@ -112,7 +116,6 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 .img-card .line3{font-size:8px;color:#4f46e5;margin:1px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .img-card .btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
 .img-card .btns .btn{padding:2px 0;font-size:9px;border-radius:4px;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
 .temp-canvas-wrap{display:flex;justify-content:center;margin:6px 0}
 #tempWmCanvas{width:100%;max-width:320px;border-radius:10px;background:#111827;touch-action:none;cursor:grab}
 .temp-actions{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
@@ -229,6 +232,7 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 
         <div class="toolbar">
           <button class="btn gray small" id="selectAllBtn">全选</button>
+          <button class="btn gray small" id="clearSelectionBtn" disabled>清空选择</button>
           <button class="btn danger small" id="batchDeleteBtn" disabled>批量删除</button>
         </div>
 
@@ -308,7 +312,7 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 <div class="modal" id="deliverModal">
   <div class="modal-box">
     <h2 style="margin-bottom:8px">已确认收款，已自动下架</h2>
-    <textarea id="deliverText" rows="8" style="width:100%;padding:8px;border:1px solid #e5e7eb;border-radius:10px;font-size:12px;line-height:1.6"></textarea>
+    <textarea id="deliverText" rows="10" style="width:100%;padding:8px;border:1px solid #e5e7eb;border-radius:10px;font-size:12px;line-height:1.6"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" id="copyDeliverBtn">复制文案</button><button class="btn gray" id="closeDeliverBtn">关闭</button></div>
   </div>
 </div>
@@ -847,17 +851,13 @@ $('separateUploadBtn').onclick = async () => {
   } catch (e) { $('separateMsg').textContent = '上传中断：' + e.message; $('separateMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; }
 };
 
-// 图片卡片：只有手柄可拖动，避免手机滚动误触
+// 图片卡片：只有手柄可拖动
 function initImgSortable() {
   if (imgSortable) { try { imgSortable.destroy(); } catch (e) {} imgSortable = null; }
   const el = $('imgGrid');
   if (window.Sortable && el) {
     imgSortable = Sortable.create(el, {
-      animation: 150,
-      handle: '.drag-handle',
-      delay: 180,
-      delayOnTouchOnly: true,
-      touchStartThreshold: 6,
+      animation: 150, handle: '.drag-handle', delay: 180, delayOnTouchOnly: true, touchStartThreshold: 6,
       onEnd: async () => {
         const order = Array.from(el.children).map(c => Number(c.dataset.id));
         try { await api('/api/admin/categories/' + currentTargetId + '/reorder', { method: 'PUT', body: JSON.stringify({ order }) }); await loadImages(); } catch (e) { alert(e.message); loadImages(); }
@@ -866,19 +866,16 @@ function initImgSortable() {
   }
 }
 
-// 多选与批量删除
+// 多选
 function updateBatchDeleteUI() {
   const count = selectedImgIds.size;
   const total = currentImages.length;
   const btn = $('batchDeleteBtn');
-  if (btn) {
-    btn.disabled = count === 0;
-    btn.textContent = count ? `批量删除(${count})` : '批量删除';
-  }
+  if (btn) { btn.disabled = count === 0; btn.textContent = count ? `批量删除(${count})` : '批量删除'; }
+  const clearBtn = $('clearSelectionBtn');
+  if (clearBtn) clearBtn.disabled = count === 0;
   const allBtn = $('selectAllBtn');
-  if (allBtn) {
-    allBtn.textContent = (total > 0 && count === total) ? '取消全选' : '全选';
-  }
+  if (allBtn) allBtn.textContent = (total > 0 && count === total) ? '取消全选' : '全选';
 }
 $('selectAllBtn').onclick = () => {
   if (!currentImages.length) return;
@@ -893,35 +890,33 @@ $('selectAllBtn').onclick = () => {
   });
   updateBatchDeleteUI();
 };
+$('clearSelectionBtn').onclick = () => {
+  selectedImgIds.clear();
+  $('imgGrid').querySelectorAll('.img-card').forEach(card => {
+    const cb = card.querySelector('.img-sel-cb');
+    if (cb) cb.checked = false;
+    card.classList.remove('selected-card');
+  });
+  updateBatchDeleteUI();
+};
 $('batchDeleteBtn').onclick = async () => {
   if (!selectedImgIds.size) return;
   const total = selectedImgIds.size;
   if (!confirm(`确定删除选中的 ${total} 张图片吗？删除后剩余图片编号会自动重排。`)) return;
-  const btn = $('batchDeleteBtn');
-  btn.disabled = true;
+  const btn = $('batchDeleteBtn'); btn.disabled = true;
   let done = 0;
-  $('batchWmMsg').textContent = `正在删除 0/${total}…`;
-  $('batchWmMsg').className = 'msg';
+  $('batchWmMsg').textContent = `正在删除 0/${total}…`; $('batchWmMsg').className = 'msg';
   try {
     const ids = Array.from(selectedImgIds);
     for (const id of ids) {
       await api('/api/admin/images/' + id, { method: 'DELETE' });
-      selectedImgIds.delete(id);
-      done++;
+      selectedImgIds.delete(id); done++;
       $('batchWmMsg').textContent = `正在删除 ${done}/${total}…`;
     }
-    $('batchWmMsg').textContent = `已删除 ${done} 张图片，编号已重排`;
-    $('batchWmMsg').className = 'msg ok';
-    await loadImages();
-    await loadCategories();
-  } catch (e) {
-    $('batchWmMsg').textContent = '批量删除中断：' + e.message;
-    $('batchWmMsg').className = 'msg err';
-    await loadImages();
-    await loadCategories();
-  } finally {
-    updateBatchDeleteUI();
-  }
+    $('batchWmMsg').textContent = `已删除 ${done} 张图片，编号已重排`; $('batchWmMsg').className = 'msg ok';
+    await loadImages(); await loadCategories();
+  } catch (e) { $('batchWmMsg').textContent = '批量删除中断：' + e.message; $('batchWmMsg').className = 'msg err'; await loadImages(); await loadCategories(); }
+  finally { updateBatchDeleteUI(); }
 };
 
 async function loadImages() {
@@ -989,8 +984,7 @@ $('publishDraftsBtn').onclick = async () => {
   if (!confirm('确定把当前小分类所有“待上架”图片全部上架？')) return;
   try {
     const d = await api('/api/admin/categories/' + currentTargetId + '/publish-drafts', { method: 'POST' });
-    $('batchWmMsg').textContent = `已上架 ${d.count || 0} 张待上架图片`;
-    $('batchWmMsg').className = 'msg ok';
+    $('batchWmMsg').textContent = `已上架 ${d.count || 0} 张待上架图片`; $('batchWmMsg').className = 'msg ok';
     loadImages(); loadCategories();
   } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; }
 };
@@ -1014,12 +1008,8 @@ $('reverseOrderBtn').onclick = async () => {
   try {
     await api('/api/admin/categories/' + currentTargetId + '/reverse', { method: 'POST' });
     await loadImages();
-    $('batchWmMsg').textContent = '已一键倒序并重排编号';
-    $('batchWmMsg').className = 'msg ok';
-  } catch (e) {
-    $('batchWmMsg').textContent = e.message;
-    $('batchWmMsg').className = 'msg err';
-  }
+    $('batchWmMsg').textContent = '已一键倒序并重排编号'; $('batchWmMsg').className = 'msg ok';
+  } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; }
 };
 
 // 单图编辑 + 领取记录
@@ -1028,8 +1018,7 @@ function populateImgEditCombo(selected) {
   sel.innerHTML = `<option value="">不使用组合</option>` + combos.map(c => `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
 }
 function renderClaimRecordsForImage(item) {
-  const box = $('imgClaimRecords');
-  if (!box) return;
+  const box = $('imgClaimRecords'); if (!box) return;
   const claims = item && Array.isArray(item.claims) ? item.claims : [];
   if (!claims.length) { box.innerHTML = '<div style="font-size:11px;color:#9ca3af">还没有人领取过这张图</div>'; return; }
   box.innerHTML = `<div style="font-size:11px;color:#4b5563;margin-bottom:5px">共领取 ${claims.length} 次</div>` +
@@ -1180,7 +1169,24 @@ $('generateBatchCodeBtn').onclick = () => {
 };
 $('copyBatchCodeBtn').onclick = e => { const v = $('batchCodeResult').value; if (!v) { $('batchCodeMsg').textContent = '还没有生成内容'; $('batchCodeMsg').className = 'msg err'; return; } copyText(v, e.target); };
 
-// 订单核验
+// 订单核验（多图合并订单）
+function buildDeliveryTextFromItems(items, shopId) {
+  const lines = [];
+  lines.push('店铺ID：' + (shopId || me.shop_id));
+  lines.push('网站：' + location.origin);
+  if (items.length > 1) lines.push(`共 ${items.length} 张：`);
+  items.forEach((it, idx) => {
+    const number = it.number !== undefined ? it.number : it.image_number;
+    const parent = it.parentName !== undefined ? it.parentName : (it.parent_name || '');
+    const sub = it.subName !== undefined ? it.subName : (it.sub_name || '');
+    if (items.length > 1) lines.push(`${idx + 1}. 分类：${parent} / ${sub}`);
+    else lines.push(`分类：${parent} / ${sub}`);
+    lines.push(`编号：${number}`);
+    lines.push(`密码：${it.password || ''}`);
+  });
+  lines.push('打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。');
+  return lines.join('\n');
+}
 $('refreshOrdersBtn').onclick = loadOrders;
 async function loadOrders() {
   if (!me) return;
@@ -1189,12 +1195,57 @@ async function loadOrders() {
     $('orderList').innerHTML = orders.map(o => {
       const badgeClass = o.status === 'pending' ? 'pending' : (o.status === 'confirmed' ? 'confirmed' : 'rejected');
       const badgeText = o.status === 'pending' ? '待核验' : (o.status === 'confirmed' ? '已确认' : '已拒绝');
-      return `<div class="order-card"><div class="order-head"><div style="font-weight:700;font-size:12px">订单 #${o.id} · ${escapeHtml(o.parent_name || '')} / ${escapeHtml(o.sub_name || '')} · 编号 ${o.image_number} · 价格 ${escapeHtml(formatPrice(o.price))}</div><span class="badge ${badgeClass}">${badgeText}</span></div><div style="font-size:12px;color:#4b5563">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div><div style="font-size:11px;color:#6b7280;margin-top:3px">提交时间：${new Date(o.created_at).toLocaleString()}</div><div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div><div class="row" style="margin-top:8px">${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制发货文案</button>` : ''}</div></div>`;
+      const items = Array.isArray(o.items) ? o.items : [];
+      const itemsHtml = items.map(it => `
+        <div class="order-item">
+          <img src="${it.preview_url || ('/api/preview/' + it.image_id)}" data-view-shot="${it.preview_url || ('/api/preview/' + it.image_id)}" alt="">
+          <div class="oi-info">
+            <b>编号 ${it.image_number !== undefined ? it.image_number : it.number}</b><br>
+            分类：${escapeHtml(it.parent_name || '')} / ${escapeHtml(it.sub_name || '')}<br>
+            价格：${escapeHtml(formatPrice(it.price))}
+          </div>
+        </div>`).join('');
+      return `<div class="order-card">
+        <div class="order-head">
+          <div style="font-weight:700;font-size:12px">订单 #${o.id} · 共 ${items.length} 张 · 合计 ${formatPrice(o.total_price)}</div>
+          <span class="badge ${badgeClass}">${badgeText}</span>
+        </div>
+        <div style="font-size:12px;color:#4b5563">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div>
+        <div style="font-size:11px;color:#6b7280;margin-top:3px">提交时间：${new Date(o.created_at).toLocaleString()}</div>
+        <div class="order-items">${itemsHtml}</div>
+        <div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div>
+        <div class="row" style="margin-top:8px">
+          ${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架全部</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}
+          ${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制合并发货文案</button>` : ''}
+        </div>
+      </div>`;
     }).join('') || '<div style="color:#9ca3af;font-size:12px">还没有订单</div>';
     $('orderList').querySelectorAll('[data-view-shot]').forEach(img => { img.onclick = () => { $('viewerImg').src = img.dataset.viewShot; $('imgViewerModal').classList.add('show'); }; });
-    $('orderList').querySelectorAll('[data-order-confirm]').forEach(btn => { btn.onclick = async () => { if (!confirm('确认已经收到这笔钱？确认后这张图会自动下架。')) return; btn.disabled = true; try { const d = await api('/api/admin/orders/' + btn.dataset.orderConfirm + '/confirm', { method: 'POST' }); const dl = d.delivery || {}; const text = `店铺ID：${dl.shop_id || me.shop_id}\n分类：${dl.parentName || ''} / ${dl.subName || ''}\n网站：${location.origin}\n编号：${dl.number}\n密码：${dl.password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`; $('deliverText').value = text; $('deliverModal').classList.add('show'); await loadOrders(); await loadCategories(); if (currentTargetId) loadImages(); } catch (e) { alert(e.message); btn.disabled = false; } }; });
+    $('orderList').querySelectorAll('[data-order-confirm]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm('确认已经收到这笔钱？确认后订单里的所有图片会自动下架。')) return;
+        btn.disabled = true;
+        try {
+          const d = await api('/api/admin/orders/' + btn.dataset.orderConfirm + '/confirm', { method: 'POST' });
+          const dl = d.delivery || {};
+          const items = Array.isArray(dl.items) ? dl.items : [];
+          const text = buildDeliveryTextFromItems(items, dl.shop_id || me.shop_id);
+          $('deliverText').value = text;
+          $('deliverModal').classList.add('show');
+          await loadOrders(); await loadCategories(); if (currentTargetId) loadImages();
+        } catch (e) { alert(e.message); btn.disabled = false; }
+      };
+    });
     $('orderList').querySelectorAll('[data-order-reject]').forEach(btn => { btn.onclick = async () => { if (!confirm('确定拒绝这个订单？')) return; await api('/api/admin/orders/' + btn.dataset.orderReject + '/reject', { method: 'POST' }); loadOrders(); }; });
-    $('orderList').querySelectorAll('[data-order-copy]').forEach(btn => { btn.onclick = () => { const order = orders.find(o => String(o.id) === String(btn.dataset.orderCopy)); if (!order) return; const text = `店铺ID：${me.shop_id}\n分类：${order.parent_name || ''} / ${order.sub_name || ''}\n网站：${location.origin}\n编号：${order.image_number}\n密码：${order.password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`; $('deliverText').value = text; $('deliverModal').classList.add('show'); }; });
+    $('orderList').querySelectorAll('[data-order-copy]').forEach(btn => {
+      btn.onclick = () => {
+        const order = orders.find(o => String(o.id) === String(btn.dataset.orderCopy));
+        if (!order) return;
+        const text = buildDeliveryTextFromItems(order.items || [], me.shop_id);
+        $('deliverText').value = text;
+        $('deliverModal').classList.add('show');
+      };
+    });
   } catch (e) { $('orderList').innerHTML = `<div style="color:#dc2626;font-size:12px">${escapeHtml(e.message)}</div>`; }
 }
 $('closeDeliverBtn').onclick = () => $('deliverModal').classList.remove('show');
