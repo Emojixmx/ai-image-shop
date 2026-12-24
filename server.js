@@ -46,7 +46,7 @@ function normalizeDB(db) {
     if (c.parent_id === undefined) c.parent_id = null;
     if (c.seller_id === undefined) c.seller_id = db.admins[0] ? db.admins[0].id : 1;
     if (c.cover === undefined) c.cover = '';
-    if (!c.color) c.color = '#8b7355';
+    if (!c.color) c.color = '#F3E9DC';
   });
   db.images.forEach(i => {
     if (i.seller_id === undefined) i.seller_id = db.admins[0] ? db.admins[0].id : 1;
@@ -187,6 +187,24 @@ function parsePriceNumber(v) {
   const s = String(v).replace(/[^\d.]/g, '');
   const n = parseFloat(s);
   return isNaN(n) ? 0 : n;
+}
+function adjustPriceString(orig, delta) {
+  if (!orig || typeof orig !== 'string') return orig || '';
+  const s = orig.trim();
+  if (!s) return orig;
+  let prefix = '', suffix = '', numStr = s;
+  if (/^[¥￥]/.test(s)) { prefix = s[0]; numStr = s.slice(1); }
+  else if (/元$/.test(s)) { suffix = '元'; numStr = s.slice(0, -1); }
+  const cleaned = numStr.replace(/[^\d.]/g, '');
+  const n = parseFloat(cleaned);
+  if (isNaN(n)) return orig;
+  let newN = n + Number(delta);
+  if (isNaN(newN)) return orig;
+  if (newN < 0) newN = 0;
+  newN = Math.round(newN * 100) / 100;
+  let str = String(newN);
+  if (str.includes('.')) str = str.replace(/\.?0+$/, '');
+  return prefix + str + suffix;
 }
 function getOrderRawItems(o) {
   if (Array.isArray(o.items) && o.items.length) return o.items;
@@ -342,7 +360,7 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
     seller_id: sellerId, parent_id: pid,
     name: String(name).trim(),
     description: description ? String(description).trim() : '',
-    color: color || '#8b7355', cover: safeCover,
+    color: color || '#F3E9DC', cover: safeCover,
     created_at: new Date().toISOString()
   };
   db.categories.push(cat);
@@ -547,7 +565,7 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
     }));
 });
 
-// ---- 单图改价 / 一键定价 / 原图 / 预览 / 密码 / 删除 / 上下架 ----
+// ---- 单图改价 / 一键定价 / 加减价 / 原图 / 预览 / 密码 / 删除 / 上下架 ----
 app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
@@ -566,6 +584,24 @@ app.put('/api/admin/categories/:id/batch-price', requireAdmin, (req, res) => {
   db.images.filter(i => i.category_id === catId && i.seller_id === sellerId).forEach(i => { i.price = price; });
   saveDB(db);
   res.json({ ok: true, price });
+});
+app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const delta = Number(req.body.delta);
+  if (!delta || isNaN(delta)) return res.status(400).json({ error: 'delta 无效' });
+  let adjusted = 0, skipped = 0;
+  db.images.filter(i => i.category_id === catId && i.seller_id === sellerId).forEach(i => {
+    const oldPrice = i.price || '';
+    const newPrice = adjustPriceString(oldPrice, delta);
+    if (!oldPrice || newPrice === oldPrice) skipped++;
+    else { i.price = newPrice; adjusted++; }
+  });
+  saveDB(db);
+  res.json({ ok: true, adjusted, skipped });
 });
 app.get('/api/admin/images/:id/raw', requireAdmin, (req, res) => {
   const db = loadDB();
@@ -628,6 +664,15 @@ app.put('/api/admin/images/:id/toggle', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true, enabled: img.enabled });
 });
+app.put('/api/admin/images/:id/unpublish', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
+  if (!img) return res.status(404).json({ error: '图片不存在' });
+  img.enabled = 0;
+  img.draft = 0;
+  saveDB(db);
+  res.json({ ok: true });
+});
 
 // ---- 订单 ----
 app.get('/api/admin/orders', requireAdmin, (req, res) => {
@@ -640,14 +685,9 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
       const items = buildOrderItemsForAdmin(db, o, sellerId);
       const total = o.total_price !== undefined ? Number(o.total_price) : items.reduce((sum, it) => sum + parsePriceNumber(it.price), 0);
       return {
-        id: o.id,
-        buyer_wechat: o.buyer_wechat,
-        status: o.status,
-        created_at: o.created_at,
-        confirmed_at: o.confirmed_at || '',
-        items,
-        image_count: items.length,
-        total_price: total,
+        id: o.id, buyer_wechat: o.buyer_wechat, status: o.status,
+        created_at: o.created_at, confirmed_at: o.confirmed_at || '',
+        items, image_count: items.length, total_price: total,
         screenshot_url: '/api/admin/orders/' + o.id + '/screenshot'
       };
     });
@@ -689,13 +729,7 @@ app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
   order.status = 'confirmed';
   order.confirmed_at = new Date().toISOString();
   saveDB(db);
-  res.json({
-    ok: true,
-    delivery: {
-      shop_id: admin ? admin.shop_id : '',
-      items: deliveryItems
-    }
-  });
+  res.json({ ok: true, delivery: { shop_id: admin ? admin.shop_id : '', items: deliveryItems } });
 });
 app.post('/api/admin/orders/:id/reject', requireAdmin, (req, res) => {
   const db = loadDB();
@@ -719,7 +753,7 @@ app.get('/api/shop/:shopId/categories', (req, res) => {
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
   const topCats = db.categories.filter(c => c.seller_id === admin.id && !c.parent_id);
   res.json(topCats.map(c => ({
-    id: c.id, name: c.name, description: c.description || '', cover: c.cover || '', color: c.color || '#8b7355',
+    id: c.id, name: c.name, description: c.description || '', cover: c.cover || '', color: c.color || '#F3E9DC',
     subCount: db.categories.filter(x => x.parent_id === c.id && x.seller_id === admin.id).length
   })));
 });
@@ -732,7 +766,7 @@ app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
   if (!parent) return res.status(404).json({ error: '大分类不存在' });
   const children = db.categories.filter(c => c.parent_id === parentId && c.seller_id === admin.id);
   res.json(children.map(c => ({
-    id: c.id, name: c.name, description: c.description || '', color: c.color || '#8b7355',
+    id: c.id, name: c.name, description: c.description || '', color: c.color || '#F3E9DC',
     imageCount: db.images.filter(i => i.category_id === c.id && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold).length
   })));
 });
@@ -761,7 +795,6 @@ app.get('/api/preview/:id', (req, res) => {
   res.status(404).end();
 });
 
-// ---- 买家下单：多图合并订单 ----
 app.post('/api/shop/:shopId/orders', (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -773,8 +806,7 @@ app.post('/api/shop/:shopId/orders', (req, res) => {
   if (Array.isArray(req.body.items) && req.body.items.length) requestItems = req.body.items;
   else if (imageId) requestItems = [{ imageId }];
   if (!requestItems.length) return res.status(400).json({ error: '请选择要购买的图片' });
-  const seen = new Set();
-  const orderItems = [];
+  const seen = new Set(); const orderItems = [];
   for (const reqItem of requestItems) {
     const id = Number(reqItem && (reqItem.imageId || reqItem.id) ? (reqItem.imageId || reqItem.id) : reqItem);
     if (!id || seen.has(id)) continue;
@@ -800,7 +832,6 @@ app.post('/api/shop/:shopId/orders', (req, res) => {
   res.json({ ok: true, orderId: maxId + 1, itemCount: orderItems.length });
 });
 
-// ---- 买家领取：必须微信名，可重复领取并记录次数 ----
 app.post('/api/shop/:shopId/download', async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -816,7 +847,6 @@ app.post('/api/shop/:shopId/download', async (req, res) => {
   if (!ok) return res.status(401).json({ error: '密码错误' });
   const filePath = path.join(UPLOAD_DIR, img.file_key);
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: '文件不存在' });
-
   const maxClaimId = db.claims.length ? Math.max(...db.claims.map(c => c.id)) : 0;
   db.claims.push({
     id: maxClaimId + 1, seller_id: admin.id, category_id: cat.id,
@@ -828,7 +858,6 @@ app.post('/api/shop/:shopId/download', async (req, res) => {
   img.enabled = 0;
   img.draft = 0;
   saveDB(db);
-
   const ext = path.extname(img.original_name) || '';
   res.download(filePath, `图片-${number}${ext}`);
 });
