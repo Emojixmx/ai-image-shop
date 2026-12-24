@@ -83,6 +83,8 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 .crop-stage{display:flex;justify-content:center;margin:10px 0}
 #cropCanvas{width:240px;height:240px;border-radius:12px;background:#111827;touch-action:none;cursor:grab}
 .crop-range{width:100%;margin:8px 0 12px}
+
+/* 手机端 4 列紧凑图片卡片 */
 .img-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
 @media (min-width:620px){.img-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}}
 .img-card{border:1px solid #e5e7eb;border-radius:8px;background:#fff;overflow:hidden;cursor:grab;min-width:0}
@@ -93,6 +95,8 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 .img-card .line2{font-size:9px;color:#6b7280;margin:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .img-card .btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
 .img-card .btns .btn{padding:2px 0;font-size:9px;border-radius:4px;min-width:0;text-align:center}
+
+/* 单图临时水印编辑 */
 .temp-canvas-wrap{display:flex;justify-content:center;margin:8px 0}
 #tempWmCanvas{width:100%;max-width:360px;border-radius:10px;background:#111827;touch-action:none;cursor:grab}
 .temp-actions{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
@@ -104,7 +108,10 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 
 <div id="authView" class="auth">
   <h1>卖家后台</h1>
-  <div class="tabs"><button id="tabLogin" class="active">登录</button><button id="tabRegister">注册卖家</button></div>
+  <div class="tabs">
+    <button id="tabLogin" class="active">登录</button>
+    <button id="tabRegister">注册卖家</button>
+  </div>
   <div id="loginForm">
     <div class="field"><label>用户名</label><input id="loginUser" type="text"></div>
     <div class="field"><label>密码</label><input id="loginPwd" type="password"></div>
@@ -125,9 +132,15 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
     <div class="topbar">
       <div class="user-box">
         <div class="avatar" id="topAvatar"></div>
-        <div><div style="font-weight:700" id="topUsername"></div><div class="shop-id-badge" style="margin-top:4px">店铺ID: <span id="topShopId"></span><button id="copyShopIdBtn">复制ID</button></div></div>
+        <div>
+          <div style="font-weight:700" id="topUsername"></div>
+          <div class="shop-id-badge" style="margin-top:4px">店铺ID: <span id="topShopId"></span><button id="copyShopIdBtn">复制ID</button></div>
+        </div>
       </div>
-      <div class="row" style="flex:0 0 auto"><button class="btn gray small" id="profileBtn">个人设置</button><button class="btn gray small" id="logoutBtn">退出</button></div>
+      <div class="row" style="flex:0 0 auto">
+        <button class="btn gray small" id="profileBtn">个人设置</button>
+        <button class="btn gray small" id="logoutBtn">退出</button>
+      </div>
     </div>
 
     <div class="main-tabs">
@@ -137,14 +150,25 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
     </div>
 
     <div id="viewOrders">
-      <div class="panel"><div class="sub-title" style="margin-top:0"><h2 style="margin:0">买家付款订单</h2><button class="btn gray small" id="refreshOrdersBtn">刷新订单</button></div><div id="orderList"></div></div>
+      <div class="panel">
+        <div class="sub-title" style="margin-top:0"><h2 style="margin:0">买家付款订单</h2><button class="btn gray small" id="refreshOrdersBtn">刷新订单</button></div>
+        <div id="orderList"></div>
+      </div>
     </div>
 
     <div id="viewCats" style="display:none">
       <div class="panel">
         <h2>① 新建大分类（如：垫图、漫截）</h2>
-        <div class="row"><input id="parentName" placeholder="大分类名，例如：垫图"><input id="parentDesc" placeholder="描述（可选）"><button class="btn" id="createParentBtn">新建大分类</button></div>
-        <div class="row" style="margin-top:9px"><div class="cover-preview" id="parentCoverPreview">无封面</div><input type="file" id="parentCoverInput" accept="image/*" style="flex:1;min-width:160px"><button class="btn gray small" id="clearCoverBtn">清除封面</button></div>
+        <div class="row">
+          <input id="parentName" placeholder="大分类名，例如：垫图">
+          <input id="parentDesc" placeholder="描述（可选）">
+          <button class="btn" id="createParentBtn">新建大分类</button>
+        </div>
+        <div class="row" style="margin-top:9px">
+          <div class="cover-preview" id="parentCoverPreview">无封面</div>
+          <input type="file" id="parentCoverInput" accept="image/*" style="flex:1;min-width:160px">
+          <button class="btn gray small" id="clearCoverBtn">清除封面</button>
+        </div>
         <div class="msg" id="parentMsg"></div>
         <div class="sub-title"><span>我的大分类</span><input id="parentSearch" placeholder="搜索大分类..." style="max-width:190px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px"></div>
         <div id="parentList"></div>
@@ -152,10 +176,19 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 
       <div class="panel" id="subPanel" style="display:none">
         <h2 id="subPanelTitle">② 小分类</h2>
-        <div class="row" style="margin-bottom:9px"><input id="subName" placeholder="小分类名，例如：3号 / 12月23日"><input id="subDesc" placeholder="描述（可选）"><button class="btn" id="createSubBtn">新建小分类</button></div>
+        <div class="row" style="margin-bottom:9px">
+          <input id="subName" placeholder="小分类名，例如：3号 / 12月23日">
+          <input id="subDesc" placeholder="描述（可选）">
+          <button class="btn" id="createSubBtn">新建小分类</button>
+        </div>
         <div class="palette" style="margin-bottom:7px">
           <span style="font-size:12px;color:#6b7280">配色：</span>
-          <div class="swatch active" data-color="#6366f1" style="background:#6366f1"></div><div class="swatch" data-color="#ec4899" style="background:#ec4899"></div><div class="swatch" data-color="#f59e0b" style="background:#f59e0b"></div><div class="swatch" data-color="#10b981" style="background:#10b981"></div><div class="swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div><div class="swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
+          <div class="swatch active" data-color="#6366f1" style="background:#6366f1"></div>
+          <div class="swatch" data-color="#ec4899" style="background:#ec4899"></div>
+          <div class="swatch" data-color="#f59e0b" style="background:#f59e0b"></div>
+          <div class="swatch" data-color="#10b981" style="background:#10b981"></div>
+          <div class="swatch" data-color="#0ea5e9" style="background:#0ea5e9"></div>
+          <div class="swatch" data-color="#8b5cf6" style="background:#8b5cf6"></div>
         </div>
         <div class="msg" id="subMsg"></div>
         <div class="sub-title"><span>小分类列表（点一个小分类后才能传图）</span><input id="subSearch" placeholder="搜索小分类..." style="max-width:190px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px"></div>
@@ -164,6 +197,7 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 
       <div class="panel" id="imgSection" style="display:none">
         <h2 id="imgTitle">③ 图片管理</h2>
+
         <div class="row" style="margin-bottom:8px">
           <label style="font-size:12px"><input type="radio" name="uploadMode" value="same" checked> 同时上传</label>
           <label style="font-size:12px"><input type="radio" name="uploadMode" value="separate"> 分别上传（展示图已打码+领取原图）</label>
@@ -177,7 +211,7 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
           </div>
           <div class="table-wrap">
             <table id="pendingTable" style="display:none;margin-bottom:8px">
-              <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码</th><th>价格</th></tr></thead>
+              <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码</th></tr></thead>
               <tbody id="pendingTbody"></tbody>
             </table>
           </div>
@@ -186,12 +220,18 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
         </div>
 
         <div id="separateUploadArea" style="display:none">
-          <div class="row" style="margin-bottom:8px"><span style="font-size:12px;color:#4b5563">展示图：</span><input type="file" id="displayFileInput" multiple accept="image/*" style="flex:1"></div>
-          <div class="row" style="margin-bottom:8px"><span style="font-size:12px;color:#4b5563">领取图：</span><input type="file" id="claimFileInput" multiple accept="image/*" style="flex:1"></div>
+          <div class="row" style="margin-bottom:8px">
+            <span style="font-size:12px;color:#4b5563">展示图：</span>
+            <input type="file" id="displayFileInput" multiple accept="image/*" style="flex:1">
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <span style="font-size:12px;color:#4b5563">领取图：</span>
+            <input type="file" id="claimFileInput" multiple accept="image/*" style="flex:1">
+          </div>
           <button class="btn gray small" id="buildPairsBtn">生成配对列表</button>
           <div class="table-wrap">
             <table id="separatePairTable" style="display:none;margin-top:8px;margin-bottom:8px">
-              <thead><tr><th>配对</th><th>展示图</th><th>领取图</th><th>密码</th><th>价格</th></tr></thead>
+              <thead><tr><th>配对</th><th>展示图</th><th>领取图</th><th>密码</th></tr></thead>
               <tbody id="separatePairTbody"></tbody>
             </table>
           </div>
@@ -205,15 +245,8 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
             <select id="batchComboSelect" style="max-width:160px;padding:5px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px"></select>
             <button class="btn small" id="applyBatchWmBtn">一键应用到全部</button>
             <button class="btn gray small" id="batchCodeBtn">批量生成领取码</button>
-            <button class="btn gray small" id="reverseOrderBtn">一键倒序</button>
           </div>
         </div>
-
-        <div class="row" style="margin:6px 0 10px">
-          <input id="batchPriceInput" placeholder="输入一键定价金额，例如 9.9" style="max-width:210px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px">
-          <button class="btn small" id="applyBatchPriceBtn">一键定价到本分类全部</button>
-        </div>
-
         <div class="msg" id="batchWmMsg"></div>
         <div id="imgGrid" class="img-grid"></div>
       </div>
@@ -222,25 +255,38 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
     <div id="viewWatermarks" style="display:none">
       <div class="panel">
         <h2>① 上传水印图片</h2>
-        <div class="row"><input id="wmNameInput" placeholder="水印名称"><input type="file" id="wmFileInput" accept="image/png,image/*"><button class="btn" id="addWmBtn">添加水印</button></div>
+        <div class="row">
+          <input id="wmNameInput" placeholder="水印名称">
+          <input type="file" id="wmFileInput" accept="image/png,image/*">
+          <button class="btn" id="addWmBtn">添加水印</button>
+        </div>
         <div class="msg" id="wmMsg"></div>
         <div id="wmList" style="margin-top:10px"></div>
       </div>
+
       <div class="panel preview-panel">
         <div class="sub-title" style="margin-top:0"><span style="font-weight:700;color:#111827">实时预览</span><span id="previewComboName" style="color:#4f46e5;font-weight:700"></span></div>
         <div class="row" style="margin-bottom:8px">
           <label style="font-size:12px;color:#4b5563">预览底图：
             <select id="previewBgSelect" style="width:auto;min-width:120px;padding:5px 8px;border:1px solid #d1d5db;border-radius:8px;font-size:12px">
-              <option value="gradient">彩色渐变</option><option value="light">浅色背景</option><option value="dark">深色背景</option><option value="checker">透明棋盘格</option><option value="custom">自选测试图</option>
+              <option value="gradient">彩色渐变</option>
+              <option value="light">浅色背景</option>
+              <option value="dark">深色背景</option>
+              <option value="checker">透明棋盘格</option>
+              <option value="custom">自选测试图</option>
             </select>
           </label>
           <input type="file" id="previewBgFile" accept="image/*" style="display:none;max-width:180px">
         </div>
         <div style="display:flex;justify-content:center"><canvas id="wmPreviewCanvas" width="720" height="540"></canvas></div>
       </div>
+
       <div class="panel">
         <h2>② 水印组合</h2>
-        <div class="row" style="margin-bottom:8px"><input id="comboNameInput" placeholder="组合名"><button class="btn" id="addComboBtn">新建组合</button></div>
+        <div class="row" style="margin-bottom:8px">
+          <input id="comboNameInput" placeholder="组合名">
+          <button class="btn" id="addComboBtn">新建组合</button>
+        </div>
         <div id="comboList"></div>
         <div class="row" style="margin-top:12px"><button class="btn" id="saveWmConfigBtn">保存水印设置</button></div>
         <div class="msg" id="comboMsg"></div>
@@ -283,7 +329,10 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 </div>
 
 <div class="modal" id="imgViewerModal">
-  <div class="modal-box" style="max-width:620px;text-align:center"><img id="viewerImg" style="max-width:100%;border-radius:10px" alt=""><button class="btn gray" id="viewerCloseBtn" style="margin-top:10px">关闭</button></div>
+  <div class="modal-box" style="max-width:620px;text-align:center">
+    <img id="viewerImg" style="max-width:100%;border-radius:10px" alt="">
+    <button class="btn gray" id="viewerCloseBtn" style="margin-top:10px">关闭</button>
+  </div>
 </div>
 
 <div class="modal" id="cropModal">
@@ -295,24 +344,47 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
   </div>
 </div>
 
+<!-- 单图查看 + 临时水印 -->
 <div class="modal" id="imgEditModal">
   <div class="modal-box">
     <h2 id="imgEditTitle" style="margin-bottom:8px">图片编辑</h2>
+
     <div class="wm-section-title">① 使用已有水印组合</div>
-    <div class="field"><select id="imgEditComboSelect"></select></div>
-    <div class="row" style="margin-bottom:8px"><button class="btn" id="applyImgWmBtn">应用组合并更新展示图</button><button class="btn gray small" id="imgEditCloseBtn">关闭</button></div>
+    <div class="field">
+      <select id="imgEditComboSelect"></select>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn" id="applyImgWmBtn">应用组合并更新展示图</button>
+      <button class="btn gray small" id="imgEditCloseBtn">关闭</button>
+    </div>
     <div class="msg" id="imgEditMsg"></div>
+
     <hr style="border:none;border-top:1px solid #eee;margin:12px 0">
+
     <div class="wm-section-title">② 仅本图临时水印（不建组合）</div>
-    <div class="row" style="margin-bottom:6px"><select id="tempWmPickSelect" style="flex:1"></select><button class="btn gray small" id="addTempWmFromLibBtn">添加到本图</button></div>
-    <div class="row" style="margin-bottom:6px"><input type="file" id="tempWmFileInput" accept="image/png,image/*" style="flex:1"><button class="btn gray small" id="addTempWmUploadBtn">导入新水印到本图</button></div>
-    <div class="temp-canvas-wrap"><canvas id="tempWmCanvas" width="720" height="540"></canvas></div>
-    <div class="temp-actions"><button class="btn gray small" id="tempShowRawBtn">看原图</button><button class="btn" id="applyTempWmBtn">用临时水印生成展示图</button></div>
+    <div class="row" style="margin-bottom:6px">
+      <select id="tempWmPickSelect" style="flex:1"></select>
+      <button class="btn gray small" id="addTempWmFromLibBtn">添加到本图</button>
+    </div>
+    <div class="row" style="margin-bottom:6px">
+      <input type="file" id="tempWmFileInput" accept="image/png,image/*" style="flex:1">
+      <button class="btn gray small" id="addTempWmUploadBtn">导入新水印到本图</button>
+    </div>
+
+    <div class="temp-canvas-wrap">
+      <canvas id="tempWmCanvas" width="720" height="540"></canvas>
+    </div>
+    <div class="temp-actions">
+      <button class="btn gray small" id="tempShowRawBtn">看原图</button>
+      <button class="btn" id="applyTempWmBtn">用临时水印生成展示图</button>
+    </div>
     <div class="msg" id="tempWmMsg"></div>
+
     <div id="tempWmList" style="margin-top:8px"></div>
   </div>
 </div>
 
+<!-- 批量领取码 -->
 <div class="modal" id="batchCodeModal">
   <div class="modal-box">
     <h2 style="margin-bottom:10px">批量生成领取码</h2>
@@ -327,10 +399,12 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 <script>
 const $ = id => document.getElementById(id);
 let adminToken = localStorage.getItem('admin_token') || '';
-let me = null, allCats = [];
+let me = null;
+let allCats = [];
 let currentParentId = null, currentParentName = '';
 let currentTargetId = null, currentTargetName = '';
-let pendingFiles = [], pendingPairs = [];
+let pendingFiles = [];
+let pendingPairs = [];
 let currentImgId = null, editingWmImageId = null;
 let avatarData = '', qrData = '', parentCoverData = '', editCoverData = '';
 let selectedSubColor = '#6366f1', editCat = null, editCatColor = '#6366f1';
@@ -339,16 +413,29 @@ let activeComboIndex = 0, activeLayerIndex = 0;
 let previewBgMode = 'gradient', previewBgImg = null, previewTimer = null;
 const wmImgCache = {};
 let imgSortable = null;
-let currentRawImgForEdit = null, tempWmItems = [], tempWmSelectedIdx = 0, tempWmDrag = null;
+
+// 单图临时水印状态
+let currentRawImgForEdit = null;
+let tempWmItems = [];
+let tempWmSelectedIdx = 0;
+let tempWmDrag = null;
 
 const BLEND_MODES = [
-  { value: 'source-over', label: '正常' }, { value: 'multiply', label: '正片叠底' }, { value: 'screen', label: '滤色' }, { value: 'overlay', label: '叠加' },
-  { value: 'darken', label: '变暗' }, { value: 'lighten', label: '变亮' }, { value: 'soft-light', label: '柔光' }, { value: 'hard-light', label: '强光' },
-  { value: 'color-dodge', label: '颜色减淡' }, { value: 'color-burn', label: '颜色加深' }, { value: 'difference', label: '差值' }, { value: 'luminosity', label: '明度' }
+  { value: 'source-over', label: '正常' },
+  { value: 'multiply', label: '正片叠底' },
+  { value: 'screen', label: '滤色' },
+  { value: 'overlay', label: '叠加' },
+  { value: 'darken', label: '变暗' },
+  { value: 'lighten', label: '变亮' },
+  { value: 'soft-light', label: '柔光' },
+  { value: 'hard-light', label: '强光' },
+  { value: 'color-dodge', label: '颜色减淡' },
+  { value: 'color-burn', label: '颜色加深' },
+  { value: 'difference', label: '差值' },
+  { value: 'luminosity', label: '明度' }
 ];
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function formatPrice(p) { if (p === undefined || p === null || String(p).trim() === '') return '未定价'; const s = String(p).trim(); return /[¥￥元]/.test(s) ? s : '¥' + s; }
 function randomPwd() { const chars='abcdefghjkmnpqrstuvwxyz23456789'; let s=''; for(let i=0;i<6;i++) s+=chars[Math.floor(Math.random()*chars.length)]; return s; }
 function adminHeaders(extra = {}) { return { ...extra, ...(adminToken ? { 'X-Admin-Token': adminToken } : {}) }; }
 async function api(url, opts = {}) {
@@ -364,9 +451,11 @@ function copyText(text, btn) {
   else fallbackCopy(text, done);
 }
 function fallbackCopy(text, btn, done) {
-  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove();
-  if (ok) done(); else prompt('自动复制失败，请长按复制：', text);
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove(); if (ok) done(); else prompt('自动复制失败，请长按复制：', text);
 }
 function setAvatar(el, avatar, username) { if (avatar) el.innerHTML = `<img src="${avatar}" alt="">`; else el.textContent = (username || '?').slice(0, 1).toUpperCase(); }
 function compressToDataUrl(file, maxDim, quality) {
@@ -426,13 +515,17 @@ function updateCropMetrics() {
   if (!cropState) return;
   const scale = cropState.baseScale * cropState.zoom;
   cropState.dw = cropState.img.width * scale; cropState.dh = cropState.img.height * scale;
-  const maxOx = Math.max(0, (cropState.dw - CROP_SIZE) / 2), maxOy = Math.max(0, (cropState.dh - CROP_SIZE) / 2);
-  cropState.ox = Math.max(-maxOx, Math.min(maxOx, cropState.ox)); cropState.oy = Math.max(-maxOy, Math.min(maxOy, cropState.oy));
+  const maxOx = Math.max(0, (cropState.dw - CROP_SIZE) / 2);
+  const maxOy = Math.max(0, (cropState.dh - CROP_SIZE) / 2);
+  cropState.ox = Math.max(-maxOx, Math.min(maxOx, cropState.ox));
+  cropState.oy = Math.max(-maxOy, Math.min(maxOy, cropState.oy));
 }
 function drawCrop() {
   if (!cropState) return;
-  cropCtx.clearRect(0, 0, CROP_SIZE, CROP_SIZE); cropCtx.fillStyle = '#111827'; cropCtx.fillRect(0, 0, CROP_SIZE, CROP_SIZE);
-  const dx = CROP_SIZE / 2 - cropState.dw / 2 + cropState.ox, dy = CROP_SIZE / 2 - cropState.dh / 2 + cropState.oy;
+  cropCtx.clearRect(0, 0, CROP_SIZE, CROP_SIZE);
+  cropCtx.fillStyle = '#111827'; cropCtx.fillRect(0, 0, CROP_SIZE, CROP_SIZE);
+  const dx = CROP_SIZE / 2 - cropState.dw / 2 + cropState.ox;
+  const dy = CROP_SIZE / 2 - cropState.dh / 2 + cropState.oy;
   cropCtx.drawImage(cropState.img, dx, dy, cropState.dw, cropState.dh);
 }
 let cropDrag = null;
@@ -516,17 +609,19 @@ $('saveProfileBtn').onclick = async () => {
   } catch (e) { $('profileMsg').textContent = e.message; $('profileMsg').className = 'msg err'; }
 };
 
-// 水印
+// 水印库/组合
 async function loadWatermarks() {
   const d = await api('/api/admin/watermarks');
   watermarks = (d.watermarks || []).map(w => ({ ...w, dataUrl: w.dataUrl || w.url || '' }));
   combos = d.combos || [];
   combos.forEach(c => { if (!Array.isArray(c.items)) c.items = []; c.items.forEach(it => { if (!it.blendMode) it.blendMode = 'source-over'; if (it.x === undefined) it.x = 50; if (it.y === undefined) it.y = 50; if (it.scale === undefined) it.scale = 35; if (it.opacity === undefined) it.opacity = 0.55; if (it.rotate === undefined) it.rotate = 0; }); });
   if (!combos[activeComboIndex] && combos.length) activeComboIndex = 0;
-  renderWmList(); renderCombos(); renderComboSelects(); schedulePreview(); renderTempWmPickSelect();
+  renderWmList(); renderCombos(); renderComboSelects(); schedulePreview();
+  renderTempWmPickSelect();
 }
 function renderTempWmPickSelect() {
-  const sel = $('tempWmPickSelect'); if (!sel) return;
+  const sel = $('tempWmPickSelect');
+  if (!sel) return;
   sel.innerHTML = `<option value="">选择已有水印库里的水印</option>` + watermarks.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('');
 }
 function renderComboSelects() {
@@ -605,7 +700,7 @@ function renderCombos() {
 function highlightActiveComboLayer() { $('comboList').querySelectorAll('[data-combo-card]').forEach(card => card.classList.toggle('active-combo', Number(card.dataset.comboCard) === activeComboIndex)); $('comboList').querySelectorAll('[data-layer-card]').forEach(el => { const [ci, ii] = el.dataset.layerCard.split(':').map(Number); el.classList.toggle('active-layer', ci === activeComboIndex && ii === activeLayerIndex); }); }
 $('saveWmConfigBtn').onclick = async () => { try { await api('/api/admin/watermarks', { method: 'PUT', body: JSON.stringify({ watermarks, combos }) }); $('comboMsg').textContent = '水印设置已保存'; $('comboMsg').className = 'msg ok'; } catch (e) { $('comboMsg').textContent = e.message; $('comboMsg').className = 'msg err'; } };
 
-// 水印渲染公共
+// 水印渲染公共函数
 function loadImg(src) { return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; }); }
 function getWmImgSync(wm) { const src = wm.dataUrl || wm.url; if (!src) return null; const key = wm.id + '_' + src.length; if (wmImgCache[key]) return wmImgCache[key].complete ? wmImgCache[key] : null; const img = new Image(); img.onload = () => { wmImgCache[key] = img; schedulePreview(); }; img.src = src; wmImgCache[key] = img; return img.complete ? img : null; }
 function drawWmComboSync(ctx, w, h, combo) { if (!combo || !combo.items) return; for (const it of combo.items) { const wm = watermarks.find(x => x.id === it.watermarkId); if (!wm) continue; const wmImg = getWmImgSync(wm); if (!wmImg) continue; const targetW = w * (Number(it.scale) || 35) / 100; const ratio = wmImg.height / wmImg.width; const targetH = targetW * ratio; ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } }
@@ -631,7 +726,19 @@ async function renderTempPreviewDataUrl(imgEl, items, maxDim = 800) {
   const ctx = canvas.getContext('2d'); ctx.drawImage(imgEl, 0, 0, w, h);
   for (const it of items) {
     if (!it.dataUrl) continue;
-    try { const wmImg = await loadImg(it.dataUrl); const targetW = w * (Number(it.scale) || 35) / 100; const ratio = wmImg.height / wmImg.width; const targetH = targetW * ratio; ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } catch (e) {}
+    try {
+      const wmImg = await loadImg(it.dataUrl);
+      const targetW = w * (Number(it.scale) || 35) / 100;
+      const ratio = wmImg.height / wmImg.width;
+      const targetH = targetW * ratio;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5));
+      ctx.globalCompositeOperation = it.blendMode || 'source-over';
+      ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100);
+      ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180);
+      ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH);
+      ctx.restore();
+    } catch (e) {}
   }
   return canvas.toDataURL('image/jpeg', 0.82);
 }
@@ -721,14 +828,14 @@ document.querySelectorAll('input[name=uploadMode]').forEach(r => { r.onchange = 
 
 // 同时上传
 function selectSub(id, name) { currentTargetId = id; currentTargetName = name; $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`; $('imgSection').style.display = 'block'; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); renderSubs(); loadImages(); }
-$('fileInput').onchange = () => { if (!currentTargetId) { alert('请先点选一个小分类'); $('fileInput').value = ''; return; } const files = Array.from($('fileInput').files).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })); pendingFiles = files.map(f => ({ file: f, pwd: randomPwd(), price: '' })); renderPending(); };
-function renderPending() { const table = $('pendingTable'), btn = $('uploadBtn'), randomBtn = $('randomPwdBtn'); if (!pendingFiles.length) { table.style.display = 'none'; btn.style.display = 'none'; randomBtn.style.display = 'none'; $('pendingTbody').innerHTML = ''; return; } table.style.display = 'table'; btn.style.display = 'inline-block'; randomBtn.style.display = 'inline-block'; $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `<tr><td>待定 ${idx + 1}</td><td>${escapeHtml(item.file.name)}</td><td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td><td><input class="pwd-input" data-price-idx="${idx}" value="${escapeHtml(item.price)}" placeholder="价格"></td></tr>`).join(''); $('pendingTbody').querySelectorAll('input[data-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; }; }); $('pendingTbody').querySelectorAll('input[data-price-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.priceIdx)].price = e.target.value; }; }); }
+$('fileInput').onchange = () => { if (!currentTargetId) { alert('请先点选一个小分类'); $('fileInput').value = ''; return; } const files = Array.from($('fileInput').files).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })); pendingFiles = files.map(f => ({ file: f, pwd: randomPwd() })); renderPending(); };
+function renderPending() { const table = $('pendingTable'), btn = $('uploadBtn'), randomBtn = $('randomPwdBtn'); if (!pendingFiles.length) { table.style.display = 'none'; btn.style.display = 'none'; randomBtn.style.display = 'none'; $('pendingTbody').innerHTML = ''; return; } table.style.display = 'table'; btn.style.display = 'inline-block'; randomBtn.style.display = 'inline-block'; $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `<tr><td>待定 ${idx + 1}</td><td>${escapeHtml(item.file.name)}</td><td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td></tr>`).join(''); $('pendingTbody').querySelectorAll('input').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; }; }); }
 $('randomPwdBtn').onclick = () => { pendingFiles.forEach(item => item.pwd = randomPwd()); renderPending(); };
 async function loadRawAsImage(imgId) { const r = await fetch('/api/admin/images/' + imgId + '/raw', { headers: adminHeaders() }); if (!r.ok) throw new Error('读取原图失败'); const blob = await r.blob(); const objUrl = URL.createObjectURL(blob); try { return await loadImg(objUrl); } finally { URL.revokeObjectURL(objUrl); } }
 async function uploadOneBatch(batch, comboId, onStatus) {
   const previews = [];
   for (const item of batch) { if (onStatus) onStatus(`正在生成预览图：${item.file.name}`); const objUrl = URL.createObjectURL(item.file); try { const dataUrl = await renderPreviewDataUrl(objUrl, comboId, 800); previews.push(dataUrl); } catch (e) { previews.push(''); } finally { URL.revokeObjectURL(objUrl); } }
-  const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batch.map(x => x.pwd.trim()))); fd.append('prices', JSON.stringify(batch.map(x => (x.price || '').trim()))); fd.append('previews', JSON.stringify(previews)); fd.append('watermarkComboIds', JSON.stringify(batch.map(() => comboId || ''))); batch.forEach(item => fd.append('files', item.file));
+  const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batch.map(x => x.pwd.trim()))); fd.append('previews', JSON.stringify(previews)); fd.append('watermarkComboIds', JSON.stringify(batch.map(() => comboId || ''))); batch.forEach(item => fd.append('files', item.file));
   let r; try { r = await fetch('/api/admin/images/upload', { method: 'POST', headers: adminHeaders(), body: fd }); } catch (netErr) { return { successItems: [], errors: batch.map(it => `${it.file.name}：网络异常 ${netErr.message || ''}`) }; }
   const text = await r.text(); let d = null; try { d = JSON.parse(text); } catch (e) {}
   if (!r.ok || !d || !d.ok) { if (batch.length > 1) { const mid = Math.ceil(batch.length / 2); if (onStatus) onStatus(`这批 ${batch.length} 张被拒绝，自动拆成小批重试…`); const left = await uploadOneBatch(batch.slice(0, mid), comboId, onStatus); const right = await uploadOneBatch(batch.slice(mid), comboId, onStatus); return { successItems: [...left.successItems, ...right.successItems], errors: [...left.errors, ...right.errors] }; } const errMsg = (d && d.error) ? d.error : (r.status === 413 ? '单张图片或请求体积超过限制（HTTP 413）' : `上传失败（HTTP ${r.status}）`); return { successItems: [], errors: [`${batch[0].file.name}：${errMsg}`] }; }
@@ -757,19 +864,18 @@ function buildPairs() {
   $('separateMsg').textContent = '';
   if (!displayFiles.length || !claimFiles.length) { pendingPairs = []; renderPairs(); return; }
   if (displayFiles.length !== claimFiles.length) { $('separateMsg').textContent = `展示图 ${displayFiles.length} 张，领取图 ${claimFiles.length} 张，数量不一致，请重新选择`; $('separateMsg').className = 'msg err'; pendingPairs = []; renderPairs(); return; }
-  pendingPairs = displayFiles.map((d, i) => ({ displayFile: d, claimFile: claimFiles[i], pwd: randomPwd(), price: '' }));
+  pendingPairs = displayFiles.map((d, i) => ({ displayFile: d, claimFile: claimFiles[i], pwd: randomPwd() }));
   renderPairs();
 }
 function renderPairs() {
   const table = $('separatePairTable'), btn = $('separateUploadBtn'), tbody = $('separatePairTbody');
   if (!pendingPairs.length) { table.style.display = 'none'; btn.style.display = 'none'; tbody.innerHTML = ''; return; }
   table.style.display = 'table'; btn.style.display = 'inline-block';
-  tbody.innerHTML = pendingPairs.map((p, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(p.displayFile.name)}</td><td>${escapeHtml(p.claimFile.name)}</td><td><input class="pwd-input" data-pair="${idx}" value="${escapeHtml(p.pwd)}"></td><td><input class="pwd-input" data-pair-price="${idx}" value="${escapeHtml(p.price || '')}" placeholder="价格"></td></tr>`).join('');
-  tbody.querySelectorAll('input[data-pair]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pair)].pwd = e.target.value; }; });
-  tbody.querySelectorAll('input[data-pair-price]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pairPrice)].price = e.target.value; }; });
+  tbody.innerHTML = pendingPairs.map((p, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(p.displayFile.name)}</td><td>${escapeHtml(p.claimFile.name)}</td><td><input class="pwd-input" data-pair="${idx}" value="${escapeHtml(p.pwd)}"></td></tr>`).join('');
+  tbody.querySelectorAll('input').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pair)].pwd = e.target.value; }; });
 }
 async function uploadSeparateOneBatch(batchPairs, onStatus) {
-  const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batchPairs.map(x => x.pwd.trim()))); fd.append('prices', JSON.stringify(batchPairs.map(x => (x.price || '').trim())));
+  const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batchPairs.map(x => x.pwd.trim())));
   batchPairs.forEach(p => fd.append('displayFiles', p.displayFile));
   batchPairs.forEach(p => fd.append('claimFiles', p.claimFile));
   let r; try { r = await fetch('/api/admin/images/upload-separate', { method: 'POST', headers: adminHeaders(), body: fd }); } catch (netErr) { return { successPairs: [], errors: batchPairs.map(p => `${p.claimFile.name}：网络异常 ${netErr.message || ''}`) }; }
@@ -795,7 +901,7 @@ $('separateUploadBtn').onclick = async () => {
   } catch (e) { $('separateMsg').textContent = '上传中断：' + e.message; $('separateMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; }
 };
 
-// 图片卡片
+// 图片列表卡片 + 排序
 function initImgSortable() {
   if (imgSortable) { try { imgSortable.destroy(); } catch (e) {} imgSortable = null; }
   const el = $('imgGrid');
@@ -816,10 +922,9 @@ async function loadImages() {
       <img class="thumb" src="/api/preview/${i.id}?t=${Date.now()}" data-act="edit" data-id="${i.id}" alt="">
       <div class="body">
         <div class="line1"><span>#${i.number}</span><span>${i.claimed ? '已领' : (i.enabled ? '在售' : '下架')}</span></div>
-        <div class="line2">密:${escapeHtml(i.plain_password || '')} 价:${escapeHtml(formatPrice(i.price))}</div>
+        <div class="line2">密:${escapeHtml(i.plain_password || '')}</div>
         <div class="btns">
           <button class="btn small" data-act="copy" data-id="${i.id}">复制</button>
-          <button class="btn small gray" data-act="price" data-id="${i.id}">改价</button>
           <button class="btn small gray" data-act="wm" data-id="${i.id}">水印</button>
           <button class="btn small gray" data-act="toggle" data-id="${i.id}">${i.enabled ? '下架' : '上架'}</button>
           <button class="btn small danger" data-act="del" data-id="${i.id}">删除</button>
@@ -830,47 +935,14 @@ async function loadImages() {
     const act = el.dataset.act; const id = Number(el.dataset.id);
     if (act === 'edit') { openImgEdit(id); return; }
     if (act === 'copy') { const item = imgs.find(x => x.id === id); if (!item) return; const text = `店铺ID：${me.shop_id}\n分类：${currentParentName} / ${currentTargetName}\n网站：${location.origin}\n编号：${item.number}\n密码：${item.plain_password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`; copyText(text, el); }
-    else if (act === 'price') {
-      const item = imgs.find(x => x.id === id);
-      const v = prompt('输入这张图的价格（留空=未定价）', item ? (item.price || '') : '');
-      if (v === null) return;
-      try { await api('/api/admin/images/' + id + '/price', { method: 'PUT', body: JSON.stringify({ price: v }) }); loadImages(); } catch (e) { alert(e.message); }
-    }
     else if (act === 'wm') { openImgEdit(id); }
     else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); loadCategories(); }
-    else if (act === 'del') { if (!confirm('确定删除这张图？删除后本分类编号会自动重新从 1 排列。')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); loadImages(); loadCategories(); }
+    else if (act === 'del') { if (!confirm('确定删除这张图？')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); loadImages(); loadCategories(); }
   }; });
   initImgSortable();
 }
 
-// 一键定价
-$('applyBatchPriceBtn').onclick = async () => {
-  if (!currentTargetId) return;
-  const price = $('batchPriceInput').value.trim();
-  if (!confirm('确定把当前小分类全部图片价格设为：' + (price || '未定价') + '？')) return;
-  try {
-    await api('/api/admin/categories/' + currentTargetId + '/batch-price', { method: 'PUT', body: JSON.stringify({ price }) });
-    $('batchWmMsg').textContent = '已一键定价：' + (price || '未定价'); $('batchWmMsg').className = 'msg ok';
-    loadImages();
-  } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; }
-};
-
-// 一键倒序
-$('reverseOrderBtn').onclick = async () => {
-  if (!currentTargetId) return;
-  if (!confirm('确定把当前小分类图片顺序倒过来？倒序后编号会重新从 1 开始排列。')) return;
-  try {
-    await api('/api/admin/categories/' + currentTargetId + '/reverse', { method: 'POST' });
-    await loadImages();
-    $('batchWmMsg').textContent = '已一键倒序并重排编号';
-    $('batchWmMsg').className = 'msg ok';
-  } catch (e) {
-    $('batchWmMsg').textContent = e.message;
-    $('batchWmMsg').className = 'msg err';
-  }
-};
-
-// 单图编辑
+// 单图编辑：组合 + 临时水印
 function populateImgEditCombo(selected) {
   const sel = $('imgEditComboSelect');
   sel.innerHTML = `<option value="">不使用组合</option>` + combos.map(c => `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
@@ -880,14 +952,20 @@ async function openImgEdit(id) {
   const item = currentImages.find(x => x.id === id);
   $('imgEditTitle').textContent = `图片 #${item ? item.number : id} 编辑水印`;
   populateImgEditCombo(item ? item.watermark_combo_id : '');
-  $('imgEditMsg').textContent = ''; $('tempWmMsg').textContent = '';
+  $('imgEditMsg').textContent = '';
+  $('tempWmMsg').textContent = '';
   tempWmItems = (item && Array.isArray(item.temp_watermark)) ? JSON.parse(JSON.stringify(item.temp_watermark)) : [];
   tempWmItems.forEach(it => { if (!it.blendMode) it.blendMode = 'source-over'; });
   tempWmSelectedIdx = tempWmItems.length ? 0 : -1;
   $('imgEditModal').classList.add('show');
-  try { currentRawImgForEdit = await loadRawAsImage(id); }
-  catch (e) { currentRawImgForEdit = null; $('tempWmMsg').textContent = e.message; $('tempWmMsg').className = 'msg err'; }
-  renderTempWmList(); renderTempWmCanvas();
+  try {
+    currentRawImgForEdit = await loadRawAsImage(id);
+  } catch (e) {
+    currentRawImgForEdit = null;
+    $('tempWmMsg').textContent = e.message; $('tempWmMsg').className = 'msg err';
+  }
+  renderTempWmList();
+  renderTempWmCanvas();
 }
 $('imgEditCloseBtn').onclick = () => $('imgEditModal').classList.remove('show');
 $('applyImgWmBtn').onclick = async () => {
@@ -896,19 +974,27 @@ $('applyImgWmBtn').onclick = async () => {
   try {
     const imgEl = await loadRawAsImage(editingWmImageId);
     const dataUrl = await renderPreviewDataUrl(imgEl, comboId, 800);
-    await api('/api/admin/images/' + editingWmImageId + '/preview', { method: 'PUT', body: JSON.stringify({ previewDataUrl: dataUrl, watermarkComboId: comboId, tempWatermark: null }) });
+    await api('/api/admin/images/' + editingWmImageId + '/preview', {
+      method: 'PUT',
+      body: JSON.stringify({ previewDataUrl: dataUrl, watermarkComboId: comboId, tempWatermark: null })
+    });
     tempWmItems = []; renderTempWmList(); renderTempWmCanvas();
     $('imgEditMsg').textContent = '已应用组合，展示图已更新'; $('imgEditMsg').className = 'msg ok';
     loadImages();
   } catch (e) { $('imgEditMsg').textContent = e.message; $('imgEditMsg').className = 'msg err'; }
 };
 
-// 临时水印
+// 临时水印列表与画布
 function renderTempWmList() {
   if (!tempWmItems.length) { $('tempWmList').innerHTML = '<div style="font-size:12px;color:#9ca3af">还没有临时水印，从上面选择或导入</div>'; return; }
   $('tempWmList').innerHTML = tempWmItems.map((it, idx) => `
     <div class="layer-row ${idx === tempWmSelectedIdx ? 'active-layer' : ''}" data-temp-layer="${idx}">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-weight:600">临时水印 ${idx + 1}：${escapeHtml(it.name || '未命名')}</span><div style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn gray small" data-temp-del="${idx}">移除</button></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+        <span style="font-weight:600">临时水印 ${idx + 1}：${escapeHtml(it.name || '未命名')}</span>
+        <div style="display:flex;gap:4px;flex-wrap:wrap">
+          <button class="btn gray small" data-temp-del="${idx}">移除</button>
+        </div>
+      </div>
       <div class="layer-grid">
         <label>横向%<input type="number" value="${it.x}" data-temp-prop="${idx}:x"></label>
         <label>纵向%<input type="number" value="${it.y}" data-temp-prop="${idx}:y"></label>
@@ -917,7 +1003,8 @@ function renderTempWmList() {
         <label>角度°<input type="number" value="${it.rotate}" data-temp-prop="${idx}:rotate"></label>
         <label>混合模式<select data-temp-prop="${idx}:blendMode">${BLEND_MODES.map(bm => `<option value="${bm.value}" ${(it.blendMode || 'source-over') === bm.value ? 'selected' : ''}>${bm.label}</option>`).join('')}</select></label>
       </div>
-    </div>`).join('');
+    </div>
+  `).join('');
   $('tempWmList').querySelectorAll('[data-temp-layer]').forEach(el => { el.onclick = e => { if (e.target.dataset.tempDel !== undefined) return; tempWmSelectedIdx = Number(el.dataset.tempLayer); renderTempWmList(); renderTempWmCanvas(); }; });
   $('tempWmList').querySelectorAll('[data-temp-del]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); const idx = Number(btn.dataset.tempDel); tempWmItems.splice(idx, 1); if (tempWmSelectedIdx >= tempWmItems.length) tempWmSelectedIdx = tempWmItems.length - 1; renderTempWmList(); renderTempWmCanvas(); }; });
   $('tempWmList').querySelectorAll('[data-temp-prop]').forEach(el => { const handler = () => { const [idx, prop] = el.dataset.tempProp.split(':'); const it = tempWmItems[Number(idx)]; if (!it) return; if (prop === 'blendMode') it.blendMode = el.value; else { const val = parseFloat(el.value); if (!isNaN(val)) it[prop] = val; } tempWmSelectedIdx = Number(idx); renderTempWmCanvas(); }; el.onchange = handler; if (el.tagName === 'INPUT') el.oninput = handler; });
@@ -931,33 +1018,45 @@ function renderTempWmCanvas() {
   const dw = currentRawImgForEdit.width * scale, dh = currentRawImgForEdit.height * scale;
   const dx = (w - dw) / 2, dy = (h - dh) / 2;
   ctx.drawImage(currentRawImgForEdit, dx, dy, dw, dh);
+  // draw temp watermarks relative to image box (not full canvas)
   for (const it of tempWmItems) {
     if (!it.dataUrl) continue;
-    const key = it.id + '_' + it.dataUrl.length;
-    let img = wmImgCache[key];
-    if (!img) { img = new Image(); img.onload = () => renderTempWmCanvas(); img.src = it.dataUrl; wmImgCache[key] = img; }
+    const img = wmImgCache[it.id + '_' + it.dataUrl.length] || (() => { const im = new Image(); im.onload = () => { wmImgCache[it.id + '_' + it.dataUrl.length] = im; renderTempWmCanvas(); }; im.src = it.dataUrl; wmImgCache[it.id + '_' + it.dataUrl.length] = im; return im; })();
     if (!img.complete) continue;
-    const targetW = dw * (Number(it.scale) || 35) / 100, targetH = targetW * (img.height / img.width);
-    ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over';
+    const targetW = dw * (Number(it.scale) || 35) / 100;
+    const targetH = targetW * (img.height / img.width);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5));
+    ctx.globalCompositeOperation = it.blendMode || 'source-over';
     ctx.translate(dx + dw * (Number(it.x) || 50) / 100, dy + dh * (Number(it.y) || 50) / 100);
     ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180);
     ctx.drawImage(img, -targetW / 2, -targetH / 2, targetW, targetH);
     ctx.restore();
   }
+  // 选中指示
   if (tempWmItems[tempWmSelectedIdx]) {
-    const it = tempWmItems[tempWmSelectedIdx]; const x = dx + dw * (Number(it.x) || 50) / 100, y = dy + dh * (Number(it.y) || 50) / 100;
-    ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x-13,y); ctx.lineTo(x+13,y); ctx.moveTo(x,y-13); ctx.lineTo(x,y+13); ctx.stroke(); ctx.restore();
+    const it = tempWmItems[tempWmSelectedIdx];
+    const x = dx + dw * (Number(it.x) || 50) / 100;
+    const y = dy + dh * (Number(it.y) || 50) / 100;
+    ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x-13,y); ctx.lineTo(x+13,y); ctx.moveTo(x,y-13); ctx.lineTo(x,y+13); ctx.stroke();
+    ctx.restore();
   }
 }
+// 在临时画布上拖动选中图层
 $('tempWmCanvas').addEventListener('pointerdown', e => {
   if (!tempWmItems.length) return;
   if (tempWmSelectedIdx === null || !tempWmItems[tempWmSelectedIdx]) tempWmSelectedIdx = 0;
-  const it = tempWmItems[tempWmSelectedIdx]; const canvas = $('tempWmCanvas'); const rect = canvas.getBoundingClientRect();
-  tempWmDrag = { startX: e.clientX, startY: e.clientY, origX: Number(it.x) || 50, origY: Number(it.y) || 50, rect };
+  const it = tempWmItems[tempWmSelectedIdx];
+  const canvas = $('tempWmCanvas');
+  const rect = canvas.getBoundingClientRect();
+  tempWmDrag = { startX: e.clientX, startY: e.clientY, origX: Number(it.x) || 50, origY: Number(it.y) || 50, rect, w: canvas.width, h: canvas.height };
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
 });
 $('tempWmCanvas').addEventListener('pointermove', e => {
-  if (!tempWmDrag) return; const it = tempWmItems[tempWmSelectedIdx]; if (!it) return;
+  if (!tempWmDrag) return;
+  const it = tempWmItems[tempWmSelectedIdx]; if (!it) return;
   const dxPct = (e.clientX - tempWmDrag.startX) / tempWmDrag.rect.width * 100;
   const dyPct = (e.clientY - tempWmDrag.startY) / tempWmDrag.rect.height * 100;
   it.x = Math.max(0, Math.min(100, Math.round((tempWmDrag.origX + dxPct) * 10) / 10));
@@ -966,24 +1065,34 @@ $('tempWmCanvas').addEventListener('pointermove', e => {
 });
 $('tempWmCanvas').addEventListener('pointerup', () => tempWmDrag = null);
 $('tempWmCanvas').addEventListener('pointercancel', () => tempWmDrag = null);
+
 $('tempShowRawBtn').onclick = () => { tempWmItems = []; renderTempWmList(); renderTempWmCanvas(); $('tempWmMsg').textContent = '已暂时清空本图临时水印（未保存）'; $('tempWmMsg').className = 'msg'; };
 $('addTempWmFromLibBtn').onclick = () => {
-  const wid = $('tempWmPickSelect').value; if (!wid) return; const wm = watermarks.find(w => w.id === wid); if (!wm) return;
+  const wid = $('tempWmPickSelect').value;
+  if (!wid) return;
+  const wm = watermarks.find(w => w.id === wid); if (!wm) return;
   tempWmItems.push({ id: 't' + Date.now() + Math.floor(Math.random()*999), name: wm.name, dataUrl: wm.dataUrl, x: 50, y: 50, scale: 35, opacity: 0.55, rotate: 0, blendMode: 'source-over' });
-  tempWmSelectedIdx = tempWmItems.length - 1; renderTempWmList(); renderTempWmCanvas();
+  tempWmSelectedIdx = tempWmItems.length - 1;
+  renderTempWmList(); renderTempWmCanvas();
 };
 $('addTempWmUploadBtn').onclick = async () => {
   const f = $('tempWmFileInput').files[0]; if (!f) { $('tempWmMsg').textContent = '先选择一个水印图片'; $('tempWmMsg').className = 'msg err'; return; }
   const dataUrl = await compressWmPng(f, 500);
   tempWmItems.push({ id: 't' + Date.now() + Math.floor(Math.random()*999), name: f.name.replace(/\.[^.]+$/, ''), dataUrl, x: 50, y: 50, scale: 35, opacity: 0.55, rotate: 0, blendMode: 'source-over' });
-  tempWmSelectedIdx = tempWmItems.length - 1; $('tempWmFileInput').value = ''; renderTempWmList(); renderTempWmCanvas();
+  tempWmSelectedIdx = tempWmItems.length - 1;
+  $('tempWmFileInput').value = '';
+  renderTempWmList(); renderTempWmCanvas();
 };
 $('applyTempWmBtn').onclick = async () => {
-  if (!editingWmImageId) return; $('tempWmMsg').textContent = '正在用原图+临时水印生成展示图……'; $('tempWmMsg').className = 'msg';
+  if (!editingWmImageId) return;
+  $('tempWmMsg').textContent = '正在用原图+临时水印生成展示图……'; $('tempWmMsg').className = 'msg';
   try {
     const imgEl = await loadRawAsImage(editingWmImageId);
     const dataUrl = await renderTempPreviewDataUrl(imgEl, tempWmItems, 800);
-    await api('/api/admin/images/' + editingWmImageId + '/preview', { method: 'PUT', body: JSON.stringify({ previewDataUrl: dataUrl, watermarkComboId: '', tempWatermark: tempWmItems }) });
+    await api('/api/admin/images/' + editingWmImageId + '/preview', {
+      method: 'PUT',
+      body: JSON.stringify({ previewDataUrl: dataUrl, watermarkComboId: '', tempWatermark: tempWmItems })
+    });
     $('tempWmMsg').textContent = '已应用本图临时水印，展示图已更新'; $('tempWmMsg').className = 'msg ok';
     loadImages();
   } catch (e) { $('tempWmMsg').textContent = e.message; $('tempWmMsg').className = 'msg err'; }
@@ -1028,7 +1137,7 @@ async function loadOrders() {
     $('orderList').innerHTML = orders.map(o => {
       const badgeClass = o.status === 'pending' ? 'pending' : (o.status === 'confirmed' ? 'confirmed' : 'rejected');
       const badgeText = o.status === 'pending' ? '待核验' : (o.status === 'confirmed' ? '已确认' : '已拒绝');
-      return `<div class="order-card"><div class="order-head"><div style="font-weight:700">订单 #${o.id} · ${escapeHtml(o.parent_name || '')} / ${escapeHtml(o.sub_name || '')} · 编号 ${o.image_number} · 价格 ${escapeHtml(formatPrice(o.price))}</div><span class="badge ${badgeClass}">${badgeText}</span></div><div style="font-size:13px;color:#4b5563">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div><div style="font-size:12px;color:#6b7280;margin-top:4px">提交时间：${new Date(o.created_at).toLocaleString()}</div><div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div><div class="row" style="margin-top:10px">${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制发货文案</button>` : ''}</div></div>`;
+      return `<div class="order-card"><div class="order-head"><div style="font-weight:700">订单 #${o.id} · ${escapeHtml(o.parent_name || '')} / ${escapeHtml(o.sub_name || '')} · 编号 ${o.image_number}</div><span class="badge ${badgeClass}">${badgeText}</span></div><div style="font-size:13px;color:#4b5563">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div><div style="font-size:12px;color:#6b7280;margin-top:4px">提交时间：${new Date(o.created_at).toLocaleString()}</div><div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div><div class="row" style="margin-top:10px">${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制发货文案</button>` : ''}</div></div>`;
     }).join('') || '<div style="color:#9ca3af;font-size:13px">还没有订单</div>';
     $('orderList').querySelectorAll('[data-view-shot]').forEach(img => { img.onclick = () => { $('viewerImg').src = img.dataset.viewShot; $('imgViewerModal').classList.add('show'); }; });
     $('orderList').querySelectorAll('[data-order-confirm]').forEach(btn => { btn.onclick = async () => { if (!confirm('确认已经收到这笔钱？确认后这张图会自动下架。')) return; btn.disabled = true; try { const d = await api('/api/admin/orders/' + btn.dataset.orderConfirm + '/confirm', { method: 'POST' }); const dl = d.delivery || {}; const text = `店铺ID：${dl.shop_id || me.shop_id}\n分类：${dl.parentName || ''} / ${dl.subName || ''}\n网站：${location.origin}\n编号：${dl.number}\n密码：${dl.password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`; $('deliverText').value = text; $('deliverModal').classList.add('show'); await loadOrders(); await loadCategories(); if (currentTargetId) loadImages(); } catch (e) { alert(e.message); btn.disabled = false; } }; });
