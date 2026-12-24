@@ -13,12 +13,14 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const PREVIEW_DIR = path.join(DATA_DIR, 'previews');
 const SCREENSHOT_DIR = path.join(DATA_DIR, 'screenshots');
+const WATERMARK_DIR = path.join(DATA_DIR, 'watermarks');
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const DB_BAK_PATH = DB_PATH + '.bak';
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 fs.mkdirSync(PREVIEW_DIR, { recursive: true });
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+fs.mkdirSync(WATERMARK_DIR, { recursive: true });
 
 function genShopId(usedSet) {
   for (let i = 0; i < 200; i++) {
@@ -66,29 +68,23 @@ function normalizeDB(db) {
 }
 function tryReadDB(filePath) {
   if (!fs.existsSync(filePath)) return null;
-  try {
-    return normalizeDB(JSON.parse(fs.readFileSync(filePath, 'utf8')));
-  } catch (e) {
-    return null;
-  }
+  try { return normalizeDB(JSON.parse(fs.readFileSync(filePath, 'utf8'))); }
+  catch (e) { return null; }
 }
 function loadDB() {
   const main = tryReadDB(DB_PATH);
   if (main) return main;
-
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
     console.log('[恢复] 主数据库损坏，已从 db.json.bak 恢复');
     return bak;
   }
-
   if (!fs.existsSync(DB_PATH) && !fs.existsSync(DB_BAK_PATH)) {
     const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
     fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2));
     return initial;
   }
-
   throw new Error('db.json 无法解析，且没有可用备份 db.json.bak。为避免覆盖账号数据，服务停止启动。');
 }
 function saveDB(db) {
@@ -109,12 +105,8 @@ function saveDB(db) {
 
 (async () => {
   let db;
-  try {
-    db = loadDB();
-  } catch (e) {
-    console.error('[严重错误]', e.message);
-    process.exit(1);
-  }
+  try { db = loadDB(); }
+  catch (e) { console.error('[严重错误]', e.message); process.exit(1); }
 
   if (db.admins.length === 0) {
     const username = process.env.ADMIN_USERNAME || 'admin';
@@ -142,7 +134,6 @@ app.use(session({
   cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
 }));
 
-// 单张图片上限 50MB
 const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
 const uploadSeparate = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
 
@@ -361,20 +352,59 @@ app.put('/api/admin/profile', requireAdmin, async (req, res) => {
 });
 
 // ---- 水印 ----
+app.post('/api/admin/watermarks/upload', requireAdmin, async (req, res) => {
+  try {
+    const { dataUrl } = req.body;
+    const key = saveDataUrl(dataUrl, WATERMARK_DIR);
+    if (!key) return res.status(400).json({ error: '水印图片无效' });
+    res.json({ ok: true, url: '/api/watermark/' + key });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+app.get('/api/watermark/:file', (req, res) => {
+  const file = req.params.file;
+  if (!file || path.basename(file) !== file) return res.status(400).end();
+  const p = path.join(WATERMARK_DIR, file);
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.sendFile(p);
+});
+
 app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
   const db = loadDB();
   const admin = db.admins.find(a => a.id === req.session.adminId);
   res.json({ watermarks: admin.watermarks || [], combos: admin.watermark_combos || [] });
 });
+
 app.put('/api/admin/watermarks', requireAdmin, (req, res) => {
-  const db = loadDB();
-  const admin = db.admins.find(a => a.id === req.session.adminId);
-  const { watermarks, combos } = req.body;
-  if (!Array.isArray(watermarks) || !Array.isArray(combos)) return res.status(400).json({ error: '数据格式不对' });
-  admin.watermarks = watermarks;
-  admin.watermark_combos = combos;
-  saveDB(db);
-  res.json({ ok: true });
+  try {
+    const db = loadDB();
+    const admin = db.admins.find(a => a.id === req.session.adminId);
+    const { watermarks, combos } = req.body;
+    if (!Array.isArray(watermarks) || !Array.isArray(combos)) {
+      return res.status(400).json({ error: '数据格式不对' });
+    }
+    const cleanedWatermarks = [];
+    for (const wm of watermarks) {
+      const item = { id: wm.id, name: wm.name || '' };
+      if (wm.url) {
+        item.url = wm.url;
+      } else if (wm.dataUrl) {
+        const key = saveDataUrl(wm.dataUrl, WATERMARK_DIR);
+        if (!key) return res.status(400).json({ error: '水印图片无效' });
+        item.url = '/api/watermark/' + key;
+      }
+      cleanedWatermarks.push(item);
+    }
+    admin.watermarks = cleanedWatermarks;
+    admin.watermark_combos = combos;
+    saveDB(db);
+    res.json({ ok: true, watermarks: cleanedWatermarks, combos });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
 });
 
 // ---- 分类 ----
@@ -827,7 +857,6 @@ app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
     .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
 });
 
-// 只返回展示图，不回退原图
 app.get('/api/preview/:id', (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
