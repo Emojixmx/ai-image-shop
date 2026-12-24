@@ -545,4 +545,56 @@ async function openClaimParent(id, name) {
 }
 function renderClaimChildren() {
   const kw = document.getElementById('claimSearch').value.trim();
-  const list = claimChildren.filter(c => looseMatch((c.name
+  const list = claimChildren.filter(c => looseMatch((c.name || '') + ' ' + (c.description || ''), kw));
+  const grid = document.getElementById('claimGrid'), empty = document.getElementById('claimEmpty'); grid.className = 'grid';
+  if (!claimChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
+  if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
+  empty.style.display = 'none';
+  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击输入编号密码领取</div></div></div>`).join('');
+  grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimModal(Number(el.dataset.id), el.dataset.name); });
+}
+document.getElementById('claimBackBtn').onclick = () => { if (claimParentId) loadClaimTop(); };
+document.getElementById('claimSearch').addEventListener('input', () => { if (claimParentId) renderClaimChildren(); });
+function openClaimModal(subId, subName) {
+  claimingSubId = subId;
+  document.getElementById('claimTitle').textContent = '领取图片 · ' + claimParentName + ' / ' + subName;
+  document.getElementById('claimNumberInput').value = ''; document.getElementById('claimPwdInput').value = ''; document.getElementById('claimWechatInput').value = '';
+  document.getElementById('claimMsg').textContent = ''; document.getElementById('claimModal').classList.add('show');
+}
+document.getElementById('claimCloseBtn').onclick = () => document.getElementById('claimModal').classList.remove('show');
+document.getElementById('claimDownloadBtn').onclick = async () => {
+  const number = document.getElementById('claimNumberInput').value.trim();
+  const password = document.getElementById('claimPwdInput').value;
+  const buyerWechat = document.getElementById('claimWechatInput').value.trim();
+  const msg = document.getElementById('claimMsg'); msg.className = 'msg';
+  if (!number || !password) { msg.textContent = '请填写编号和密码'; msg.className = 'msg err'; return; }
+  if (!buyerWechat) { msg.textContent = '请填写你的微信名'; msg.className = 'msg err'; return; }
+  msg.textContent = '正在验证并下载……';
+  try {
+    const r = await fetch(`/api/shop/${shopId}/download`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categoryId: claimingSubId, number: Number(number), password, buyerWechat }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || '验证失败'); }
+    const blob = await r.blob();
+    const cd = r.headers.get('Content-Disposition') || '';
+    let fname = '图片-' + number;
+    const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i);
+    if (m) fname = decodeURIComponent(m[1].replace(/"/g, ''));
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    msg.textContent = '下载成功，已记录领取，微信名：' + buyerWechat; msg.className = 'msg ok';
+    loadShowTop();
+  } catch (e) { msg.textContent = e.message || '编号或密码不对'; msg.className = 'msg err'; }
+};
+
+(async function init() {
+  const saved = localStorage.getItem(SHOP_KEY);
+  if (saved) {
+    document.getElementById('shopIdInput').value = saved;
+    const ok = await enterShop(saved);
+    if (ok) return;
+  }
+})();
+</script>
+</body>
+</html>
