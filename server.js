@@ -1,600 +1,913 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI 图片小铺</title>
-<style>
-:root{
-  --cream-bg:#FBF6EE;
-  --cream-soft:#F4ECE1;
-  --cream-line:#E7DDD0;
-  --paper:#FFFDF9;
-  --ink:#242424;
-  --ink-soft:#6E6E6E;
-  --gray-soft:#F2F2F2;
-  --gray-line:#E4E4E4;
-  --dark:#2C2C2C;
-  --accent-light:#EDE3D4;
+const express = require('express');
+const session = require('express-session');
+const multer = require('multer');
+const bcrypt = require('bcryptjs');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const app = express();
+app.set('trust proxy', 1);
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const PREVIEW_DIR = path.join(DATA_DIR, 'previews');
+const SCREENSHOT_DIR = path.join(DATA_DIR, 'screenshots');
+const DB_PATH = path.join(DATA_DIR, 'db.json');
+const DB_BAK_PATH = DB_PATH + '.bak';
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(PREVIEW_DIR, { recursive: true });
+fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+
+function genShopId(usedSet) {
+  for (let i = 0; i < 200; i++) {
+    const id = String(Math.floor(100000 + Math.random() * 900000));
+    if (!usedSet.has(id)) return id;
+  }
+  return String(Date.now()).slice(-6);
 }
-*{box-sizing:border-box;margin:0;padding:0}
-html{overflow-y:scroll;scrollbar-width:thin}
-::-webkit-scrollbar{width:9px}
-::-webkit-scrollbar-track{background:var(--cream-bg)}
-::-webkit-scrollbar-thumb{background:#d9cfc1;border-radius:5px}
-body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:var(--cream-bg);min-height:100vh;color:var(--ink);padding-bottom:84px}
-
-#entryView{
-  min-height:100vh;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  padding:24px 16px;
-  background:linear-gradient(180deg,#FFFCF7 0%,#F6EFE5 100%);
-}
-.entry{max-width:400px;width:100%;background:rgba(255,253,249,.96);border:1px solid var(--cream-line);border-radius:20px;padding:30px 24px;box-shadow:0 18px 50px rgba(80,70,55,.12);text-align:center}
-.entry h1{font-size:26px;margin-bottom:8px;color:var(--ink);letter-spacing:1px}
-.entry p{font-size:14px;color:var(--ink-soft);margin-bottom:18px}
-.entry input{width:100%;padding:13px 15px;border:1.5px solid var(--cream-line);border-radius:12px;font-size:17px;text-align:center;letter-spacing:2px;outline:none;margin-bottom:12px;background:#fff}
-.entry input:focus{border-color:#b8aea0}
-.entry .btn{width:100%;padding:13px;border:none;border-radius:12px;background:var(--dark);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
-.entry .btn:hover{background:#3a3a3a}
-.entry .msg{font-size:13px;color:#b44a3c;margin-top:10px;min-height:18px}
-
-#shopView{
-  min-height:100vh;
-  background:
-    linear-gradient(rgba(255,250,242,.55), rgba(255,250,242,.70)),
-    url('https://img.imgbed.dev/file/1798117858874_IMG_25233.jpg') center center / cover no-repeat fixed;
-}
-.shop-inner{max-width:1100px;margin:0 auto;padding:22px 14px 24px}
-
-.shop-header{display:flex;align-items:center;gap:10px;background:rgba(255,253,249,.90);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.7);padding:12px 14px;border-radius:16px;color:var(--ink);margin-bottom:14px;flex-wrap:wrap;box-shadow:0 6px 20px rgba(80,70,55,.08)}
-.shop-avatar{width:44px;height:44px;border-radius:50%;background:var(--cream-soft);color:var(--ink);font-weight:800;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;border:1px solid var(--cream-line)}
-.shop-avatar img{width:100%;height:100%;object-fit:cover}
-.shop-meta{flex:1;min-width:0}
-.shop-meta .name{font-weight:700;font-size:16px}
-.shop-meta .sid{font-size:12px;color:var(--ink-soft);display:flex;align-items:center;gap:6px;margin-top:2px}
-.copy-mini{border:none;background:var(--cream-soft);color:#444;padding:3px 8px;border-radius:6px;font-size:11px;cursor:pointer}
-.shop-change{border:1px solid var(--cream-line);background:#fff;color:var(--ink);padding:8px 10px;border-radius:10px;font-size:13px;cursor:pointer;white-space:nowrap}
-
-.folder-wrap{position:relative}
-.folder-tabs{display:flex;gap:6px;padding-left:6px}
-.folder-tab{position:relative;border:none;padding:11px 20px;border-radius:14px 14px 0 0;font-size:15px;font-weight:700;cursor:pointer;background:rgba(244,236,225,.88);color:#5f5f5f;transition:.25s;border:1px solid var(--cream-line);border-bottom:none}
-.folder-tab.active{background:rgba(255,253,249,.96);color:var(--ink);transform:translateY(1px);z-index:2}
-.folder-body{background:rgba(255,253,249,.86);backdrop-filter:blur(6px);border:1px solid var(--cream-line);border-top:none;border-radius:0 18px 18px 18px;overflow:hidden;box-shadow:0 16px 40px rgba(80,70,55,.12);min-height:360px}
-.folder-track{display:flex;width:200%;transition:transform .38s cubic-bezier(.22,1,.36,1)}
-.folder-pane{width:50%;padding:18px 14px 24px;flex-shrink:0}
-
-.search-box{margin-bottom:14px}
-.search-box input{width:100%;padding:11px 14px;border:1.5px solid var(--cream-line);border-radius:12px;font-size:14px;outline:none;background:rgba(255,255,255,.92)}
-.search-box input:focus{border-color:#b8aea0}
-
-.crumb{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.crumb button{border:none;background:var(--cream-soft);color:#444;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer}
-.crumb .title{font-size:15px;font-weight:700;color:#333}
-
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:11px}
-@media (min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:14px}}
-@media (min-width:920px){.grid{grid-template-columns:repeat(4,1fr);gap:16px}}
-
-.block{border-radius:16px;min-height:120px;padding:12px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 8px 20px rgba(80,70,55,.10);transition:.22s;color:var(--ink);background:var(--c,#CFE8FF)}
-.block:hover{transform:translateY(-3px) scale(1.02)}
-.block.cover{background-size:cover;background-position:center;color:#fff}
-.block.cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,30,30,.18),rgba(30,30,30,.62))}
-.block.color::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,0) 60%,rgba(0,0,0,.04))}
-.block .inner{position:relative;z-index:1;width:100%}
-.block .name{font-size:16px;font-weight:800;line-height:1.35;word-break:break-all}
-.block.color .name{color:#2c2c2c;text-shadow:none}
-.block.cover .name{color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.4)}
-.block .sub{margin-top:7px;font-size:12px;font-weight:500}
-.block.color .sub{color:#5d5d5d;opacity:.9}
-.block.cover .sub{color:#fff;opacity:.92;text-shadow:0 1px 4px rgba(0,0,0,.4)}
-
-.photo-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:11px}
-@media (min-width:640px){.photo-grid{grid-template-columns:repeat(3,1fr);gap:14px}}
-.photo-card{background:rgba(255,255,255,.94);border:1px solid var(--cream-line);border-radius:14px;overflow:hidden;cursor:pointer;transition:.2s;box-shadow:0 6px 16px rgba(80,70,55,.07);position:relative}
-.photo-card:hover{transform:translateY(-3px);box-shadow:0 12px 24px rgba(80,70,55,.12)}
-.photo-card img{width:100%;aspect-ratio:1/1;object-fit:contain;display:block;background:#f7f3ec}
-.photo-card .bar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 9px;font-size:12px;font-weight:700;color:#333}
-.photo-card .price{color:#b44a3c}
-.cart-mini{border:none;background:var(--dark);color:#fff;border-radius:8px;padding:4px 7px;font-size:11px;cursor:pointer;white-space:nowrap}
-.cart-mini.in-cart{background:#8d8d8d}
-.empty{text-align:center;color:#8a8a8a;padding:40px 10px;font-size:14px}
-
-.modal{position:fixed;inset:0;background:rgba(25,25,25,.58);display:none;align-items:center;justify-content:center;padding:16px;z-index:60}
-.modal.show{display:flex}
-.modal-box{background:var(--paper);border-radius:18px;padding:20px;width:100%;max-width:480px;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3);border:1px solid var(--cream-line)}
-.modal-box h2{font-size:19px;margin-bottom:12px}
-.field{margin-bottom:12px}
-.field label{display:block;font-size:13px;color:#555;margin-bottom:6px}
-.field input{width:100%;padding:11px 13px;border:1.5px solid var(--cream-line);border-radius:10px;font-size:15px;outline:none;background:#fff}
-.field input:focus{border-color:#b8aea0}
-.btn{width:100%;padding:12px;border:none;border-radius:10px;background:var(--dark);color:#fff;font-size:15px;font-weight:700;cursor:pointer}
-.btn:hover{background:#3a3a3a}
-.btn.ghost{background:var(--cream-soft);color:#333;margin-top:8px}
-.msg{margin-top:10px;font-size:14px;min-height:20px;text-align:center}
-.msg.ok{color:#4f7a5a}
-.msg.err{color:#b44a3c}
-.tip{font-size:12px;color:#777;margin-top:10px;line-height:1.6;background:#f7f2ea;padding:10px;border-radius:10px}
-.qr-box{background:#f7f2ea;border:1px dashed #d6cbbb;border-radius:12px;padding:12px;text-align:center;margin-bottom:12px}
-.qr-box img{max-width:190px;border-radius:10px;display:block;margin:0 auto 6px}
-.shot-preview{width:100%;max-height:160px;object-fit:contain;border-radius:10px;margin-top:8px;display:none;border:1px solid var(--cream-line)}
-#photoViewerModal .modal-box{max-width:580px;text-align:center}
-#viewerFullImg{max-width:100%;max-height:68vh;object-fit:contain;border-radius:10px;background:#f7f3ec;display:block;margin:0 auto}
-.viewer-price{font-size:16px;font-weight:800;color:#b44a3c;margin:6px 0 2px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.cart-item,.buy-item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--cream-line)}
-.cart-item img,.buy-item img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--cream-line);flex-shrink:0}
-.cart-item .info,.buy-item .info{flex:1;min-width:0;font-size:13px}
-.cart-item .info .sub,.buy-item .info .sub{font-size:11px;color:#777;margin-top:2px}
-.cart-item .price,.buy-item .price{color:#b44a3c;font-weight:700;font-size:12px;margin-top:2px}
-.cart-remove{border:none;background:#f5e6e3;color:#a14a3d;border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer}
-.cart-total{font-weight:700;margin:10px 0;font-size:14px}
-.cart-empty{color:#8a8a8a;font-size:13px;text-align:center;padding:20px 0}
-
-.bottom-cart-bar{position:fixed;right:16px;bottom:18px;z-index:50;display:none}
-.bottom-cart-btn{display:flex;align-items:center;gap:6px;background:var(--dark);color:#fff;border:none;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:700;box-shadow:0 8px 24px rgba(44,44,44,.30);cursor:pointer;transition:.2s}
-.bottom-cart-btn:active{transform:scale(.96)}
-.bottom-cart-btn.cart-active{background:#6f6f6f}
-.cart-badge{background:#fff;color:var(--dark);border-radius:999px;padding:1px 7px;font-size:12px;font-weight:800;line-height:1.4}
-</style>
-</head>
-<body>
-
-<div id="entryView">
-  <div class="entry">
-    <h1>AI 图片小铺</h1>
-    <p>请输入卖家给你的店铺 ID 进入小铺</p>
-    <input id="shopIdInput" type="number" inputmode="numeric" placeholder="例如 482916">
-    <button class="btn" id="enterShopBtn">进入店铺</button>
-    <div class="msg" id="entryMsg"></div>
-  </div>
-</div>
-
-<div id="shopView" style="display:none">
-  <div class="shop-inner">
-    <div class="shop-header">
-      <div class="shop-avatar" id="shopAvatar"></div>
-      <div class="shop-meta">
-        <div class="name" id="shopName"></div>
-        <div class="sid">店铺 ID：<span id="shopIdText"></span><button class="copy-mini" id="copyShopIdBtn">复制</button></div>
-      </div>
-      <button class="shop-change" id="changeShopBtn">换店铺</button>
-    </div>
-    <div class="folder-wrap">
-      <div class="folder-tabs">
-        <button class="folder-tab active" id="tabShowcase">展示橱窗</button>
-        <button class="folder-tab" id="tabClaim">领取图片</button>
-      </div>
-      <div class="folder-body">
-        <div class="folder-track" id="folderTrack">
-          <div class="folder-pane">
-            <div class="search-box" id="showSearchWrap" style="display:none"><input id="showSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
-            <div id="showCrumb" class="crumb" style="display:none"><button id="showBackBtn">← 返回</button><span class="title" id="showCrumbTitle"></span></div>
-            <div id="showGrid" class="grid"></div>
-            <div id="showEmpty" class="empty" style="display:none"></div>
-          </div>
-          <div class="folder-pane">
-            <div class="search-box" id="claimSearchWrap" style="display:none"><input id="claimSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
-            <div id="claimCrumb" class="crumb" style="display:none"><button id="claimBackBtn">← 返回</button><span class="title" id="claimCrumbTitle"></span></div>
-            <div id="claimGrid" class="grid"></div>
-            <div id="claimEmpty" class="empty" style="display:none"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div id="bottomCartBar" class="bottom-cart-bar">
-  <button id="cartBtn" class="bottom-cart-btn">🛒 购物车 <span class="cart-badge" id="cartBadge">0</span></button>
-</div>
-
-<div class="modal" id="photoViewerModal">
-  <div class="modal-box">
-    <h2 id="viewerTitle" style="margin-bottom:8px">图片预览</h2>
-    <img id="viewerFullImg" alt="">
-    <div class="viewer-price" id="viewerPrice"></div>
-    <div class="row" style="margin-top:12px;justify-content:center">
-      <button class="btn" id="viewerBuyBtn" style="width:auto;padding:10px 18px">看好了，立即购买</button>
-      <button class="btn ghost" id="viewerCartBtn" style="width:auto;padding:10px 18px;margin-top:0">加入购物车</button>
-      <button class="btn ghost" id="viewerCloseBtn" style="width:auto;padding:10px 18px;margin-top:0">关闭</button>
-    </div>
-    <div class="tip">这是展示预览图（带水印）；付款核验后，在“领取图片”输入编号和密码下载无水印原图。</div>
-  </div>
-</div>
-
-<div class="modal" id="cartModal">
-  <div class="modal-box">
-    <h2>购物车</h2>
-    <div id="cartList"></div>
-    <div class="cart-total" id="cartTotal"></div>
-    <button class="btn" id="cartCheckoutBtn">去结算</button>
-    <button class="btn ghost" id="cartClearBtn">清空购物车</button>
-    <button class="btn ghost" id="cartCloseBtn">关闭</button>
-  </div>
-</div>
-
-<div class="modal" id="buyModal">
-  <div class="modal-box">
-    <h2 id="buyTitle">购买图片</h2>
-    <div id="buyItemsBox"></div>
-    <div class="viewer-price" id="buyPrice" style="margin-bottom:10px"></div>
-    <div class="qr-box" id="qrBox"></div>
-    <div class="field"><label>你的付款微信名字（卖家核对用，必填）</label><input id="buyerWechatInput" type="text" placeholder="例如：小王"></div>
-    <div class="field"><label>上传付款截图（必填）</label><input id="shotInput" type="file" accept="image/*"><img id="shotPreview" class="shot-preview" alt=""></div>
-    <button class="btn" id="submitOrderBtn">提交，等卖家核验</button>
-    <button class="btn ghost" id="buyCloseBtn">取消</button>
-    <div class="msg" id="buyMsg"></div>
-    <div class="tip">提交后卖家核对收款，确认后会把编号和密码发给你。拿到密码后点上方【领取图片】，进入对应大分类、小分类，输入编号和密码下载无水印原图。</div>
-  </div>
-</div>
-
-<div class="modal" id="claimModal">
-  <div class="modal-box">
-    <h2 id="claimTitle">领取图片</h2>
-    <div class="field"><label>图片编号</label><input id="claimNumberInput" type="number" min="1" placeholder="例如 15"></div>
-    <div class="field"><label>下载密码</label><input id="claimPwdInput" type="text" placeholder="输入卖家给你的密码"></div>
-    <div class="field"><label>你的微信名（领取记录用，必填）</label><input id="claimWechatInput" type="text" placeholder="例如：小王"></div>
-    <button class="btn" id="claimDownloadBtn">确认下载原图</button>
-    <button class="btn ghost" id="claimCloseBtn">取消</button>
-    <div class="msg" id="claimMsg"></div>
-    <div class="tip">下载后卖家的后台会记录领取次数和你的微信名。下载成功后这张图会自动从展示区下架。下载后如果相册没看到，请到手机“文件管理/下载”里找“图片-编号.jpg”。</div>
-  </div>
-</div>
-
-<script>
-let shopInfo = null, shopId = '';
-const SHOP_KEY = 'buyer_shop_id';
-let showTop = [], showParentId = null, showParentName = '', showChildren = [], showSubId = null;
-let claimTop = [], claimParentId = null, claimParentName = '', claimChildren = [];
-let buyingImage = null, shotDataUrl = '', claimingSubId = null, viewingImage = null;
-let cart = [];
-let pendingBuyItems = [];
-let buyMode = 'single';
-
-const CREAM_PALETTE = ['#CFE8FF','#FFD6E8','#E4D6FF','#D6F5E3','#FFF3C4','#FFE0C2'];
-function creamColor(id){ return CREAM_PALETTE[Math.abs(Number(id)||0)%CREAM_PALETTE.length]; }
-
-function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function formatPrice(p) { if (p === undefined || p === null || String(p).trim() === '') return '未定价'; const s = String(p).trim(); return /[¥￥元]/.test(s) ? s : '¥' + s; }
-function parsePriceNumber(v) { if (v === undefined || v === null) return 0; const s = String(v).replace(/[^\d.]/g, ''); const n = parseFloat(s); return isNaN(n) ? 0 : n; }
-function sumPrice(items) { return items.reduce((sum, it) => sum + parsePriceNumber(it.price), 0); }
-function looseMatch(text, query) {
-  const t = String(text || '').toLowerCase().replace(/\s+/g, '');
-  const q = String(query || '').toLowerCase().replace(/\s+/g, '');
-  if (!q) return true;
-  if (t.includes(q)) return true;
-  let ti = 0;
-  for (let i = 0; i < q.length; i++) { ti = t.indexOf(q[i], ti); if (ti === -1) return false; ti++; }
-  return true;
-}
-function setAvatar(el, avatar, username) { if (avatar) el.innerHTML = `<img src="${avatar}" alt="">`; else el.textContent = (username || '店').slice(0, 1).toUpperCase(); }
-function copyPlain(text, btn) {
-  const done = () => { const old = btn.textContent; btn.textContent = '已复制'; setTimeout(() => btn.textContent = old, 1200); };
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-  else fallbackCopy(text, done);
-}
-function fallbackCopy(text, cb) {
-  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); cb();
-}
-
-function cartStorageKey() { return 'cart_' + shopId; }
-function loadCart() {
-  if (!shopId) { cart = []; return; }
-  try { const raw = localStorage.getItem(cartStorageKey()); const arr = raw ? JSON.parse(raw) : []; cart = Array.isArray(arr) ? arr.filter(x => x && x.imageId) : []; }
-  catch (e) { cart = []; }
-  updateCartUI();
-}
-function saveCart() { if (!shopId) return; try { localStorage.setItem(cartStorageKey(), JSON.stringify(cart)); } catch (e) {} updateCartUI(); }
-function updateCartUI() {
-  const badge = document.getElementById('cartBadge');
-  const btn = document.getElementById('cartBtn');
-  if (badge) badge.textContent = cart.length;
-  if (btn) btn.classList.toggle('cart-active', cart.length > 0);
-  const checkoutBtn = document.getElementById('cartCheckoutBtn'); if (checkoutBtn) checkoutBtn.disabled = cart.length === 0;
-  const clearBtn = document.getElementById('cartClearBtn'); if (clearBtn) clearBtn.disabled = cart.length === 0;
-}
-function isInCart(imageId) { return cart.some(x => Number(x.imageId) === Number(imageId)); }
-function addToCart(item) {
-  if (!shopId) return false;
-  if (isInCart(item.imageId)) { alert('这张图已经在购物车里了'); return false; }
-  cart.push({ imageId: Number(item.imageId), number: item.number, price: item.price || '', previewUrl: item.previewUrl || '', categoryId: item.categoryId, catName: item.catName || '' });
-  saveCart(); refreshCartButtons(); return true;
-}
-function removeFromCart(imageId) { cart = cart.filter(x => Number(x.imageId) !== Number(imageId)); saveCart(); renderCart(); refreshCartButtons(); }
-function refreshCartButtons() {
-  document.querySelectorAll('[data-cart-id]').forEach(btn => {
-    const id = Number(btn.dataset.cartId); const inCart = isInCart(id);
-    btn.textContent = inCart ? '已加' : '+车'; btn.classList.toggle('in-cart', inCart);
+function normalizeDB(db) {
+  if (!Array.isArray(db.admins)) db.admins = [];
+  if (!Array.isArray(db.categories)) db.categories = [];
+  if (!Array.isArray(db.images)) db.images = [];
+  if (!Array.isArray(db.orders)) db.orders = [];
+  if (!Array.isArray(db.tokens)) db.tokens = [];
+  if (!Array.isArray(db.claims)) db.claims = [];
+  const used = new Set();
+  db.admins.forEach((a, idx) => {
+    if (!a.id) a.id = idx + 1;
+    if (a.avatar === undefined) a.avatar = '';
+    if (a.payment_qr === undefined) a.payment_qr = '';
+    if (!Array.isArray(a.watermarks)) a.watermarks = [];
+    if (!Array.isArray(a.watermark_combos)) a.watermark_combos = [];
+    if (!a.shop_id || used.has(String(a.shop_id))) a.shop_id = genShopId(used);
+    used.add(String(a.shop_id));
   });
-  const viewerCartBtn = document.getElementById('viewerCartBtn');
-  if (viewerCartBtn && viewingImage) viewerCartBtn.textContent = isInCart(viewingImage.id) ? '已加入购物车' : '加入购物车';
-}
-function renderCart() {
-  const list = document.getElementById('cartList'); const totalEl = document.getElementById('cartTotal'); if (!list) return;
-  if (!cart.length) { list.innerHTML = '<div class="cart-empty">购物车是空的</div>'; if (totalEl) totalEl.textContent = ''; updateCartUI(); return; }
-  list.innerHTML = cart.map(item => `
-    <div class="cart-item">
-      <img src="${item.previewUrl}" alt="">
-      <div class="info"><b>编号 ${item.number}</b><div class="sub">${escapeHtml(item.catName || '')}</div><div class="price">${escapeHtml(formatPrice(item.price))}</div></div>
-      <button class="cart-remove" data-remove-cart="${item.imageId}">移除</button>
-    </div>`).join('');
-  list.querySelectorAll('[data-remove-cart]').forEach(btn => { btn.onclick = () => removeFromCart(Number(btn.dataset.removeCart)); });
-  if (totalEl) totalEl.textContent = '合计：¥' + sumPrice(cart).toFixed(2);
-  updateCartUI();
-}
-document.getElementById('cartBtn').onclick = () => { if (!shopId) return; renderCart(); document.getElementById('cartModal').classList.add('show'); };
-document.getElementById('cartCloseBtn').onclick = () => document.getElementById('cartModal').classList.remove('show');
-document.getElementById('cartClearBtn').onclick = () => { if (!cart.length) return; if (!confirm('确定清空购物车？')) return; cart = []; saveCart(); renderCart(); refreshCartButtons(); };
-document.getElementById('cartCheckoutBtn').onclick = () => { if (!cart.length) return; document.getElementById('cartModal').classList.remove('show'); openBuyModalForCart(); };
-
-document.getElementById('enterShopBtn').onclick = () => enterShop();
-document.getElementById('shopIdInput').addEventListener('keydown', e => { if (e.key === 'Enter') enterShop(); });
-async function enterShop(savedId) {
-  const id = savedId || document.getElementById('shopIdInput').value.trim();
-  const msg = document.getElementById('entryMsg'); msg.textContent = '';
-  if (!id) { msg.textContent = '请输入店铺 ID'; return false; }
-  try {
-    const r = await fetch('/api/shop/' + encodeURIComponent(id) + '/info');
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || '店铺 ID 不存在');
-    shopId = String(data.shop_id); shopInfo = data;
-    localStorage.setItem(SHOP_KEY, shopId);
-    document.getElementById('shopIdInput').value = shopId;
-    document.getElementById('entryView').style.display = 'none';
-    document.getElementById('shopView').style.display = 'block';
-    document.getElementById('bottomCartBar').style.display = 'block';
-    setAvatar(document.getElementById('shopAvatar'), data.avatar, data.username);
-    document.getElementById('shopName').textContent = data.username + ' 的小铺';
-    document.getElementById('shopIdText').textContent = data.shop_id;
-    loadCart(); loadShowTop(); loadClaimTop(); return true;
-  } catch (e) { localStorage.removeItem(SHOP_KEY); msg.textContent = e.message; return false; }
-}
-document.getElementById('copyShopIdBtn').onclick = e => { if (shopInfo) copyPlain(String(shopInfo.shop_id), e.target); };
-document.getElementById('changeShopBtn').onclick = () => {
-  localStorage.removeItem(SHOP_KEY);
-  document.getElementById('shopView').style.display = 'none';
-  document.getElementById('entryView').style.display = 'flex';
-  document.getElementById('bottomCartBar').style.display = 'none';
-  document.getElementById('shopIdInput').value = ''; document.getElementById('entryMsg').textContent = '';
-  shopId = ''; cart = []; updateCartUI();
-};
-function switchTab(tab) {
-  document.getElementById('tabShowcase').classList.toggle('active', tab === 'showcase');
-  document.getElementById('tabClaim').classList.toggle('active', tab === 'claim');
-  document.getElementById('folderTrack').style.transform = tab === 'showcase' ? 'translateX(0)' : 'translateX(-50%)';
-}
-document.getElementById('tabShowcase').onclick = () => switchTab('showcase');
-document.getElementById('tabClaim').onclick = () => switchTab('claim');
-
-async function loadShowTop() {
-  showParentId = null; showParentName = ''; showSubId = null; showChildren = [];
-  document.getElementById('showSearch').value = '';
-  document.getElementById('showSearchWrap').style.display = 'none';
-  document.getElementById('showCrumb').style.display = 'none';
-  document.getElementById('showGrid').className = 'grid';
-  const r = await fetch('/api/shop/' + shopId + '/categories');
-  showTop = await r.json(); renderShowTop();
-}
-function renderShowTop() {
-  const grid = document.getElementById('showGrid'), empty = document.getElementById('showEmpty');
-  if (!showTop.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '店铺还没有大分类～'; return; }
-  empty.style.display = 'none';
-  grid.innerHTML = showTop.map(c => {
-    const hasCover = !!c.cover;
-    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || creamColor(c.id)}`;
-    return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.subCount ? c.subCount + ' 个小分类' : '点击进入'}</div></div></div>`;
-  }).join('');
-  grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowParent(Number(el.dataset.id), el.dataset.name); });
-}
-async function openShowParent(id, name) {
-  showParentId = id; showParentName = name; showSubId = null;
-  document.getElementById('showSearch').value = '';
-  document.getElementById('showSearchWrap').style.display = 'block';
-  document.getElementById('showCrumb').style.display = 'flex';
-  document.getElementById('showCrumbTitle').textContent = name;
-  document.getElementById('showGrid').className = 'grid';
-  const r = await fetch(`/api/shop/${shopId}/categories/${id}/children`);
-  showChildren = await r.json(); renderShowChildren();
-}
-function renderShowChildren() {
-  const kw = document.getElementById('showSearch').value.trim();
-  const list = showChildren.filter(c => looseMatch((c.name || '') + ' ' + (c.description || ''), kw));
-  const grid = document.getElementById('showGrid'), empty = document.getElementById('showEmpty'); grid.className = 'grid';
-  if (!showChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
-  if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
-  empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张在售 · 点击看图</div></div></div>`).join('');
-  grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowSub(Number(el.dataset.id), el.dataset.name); });
-}
-async function openShowSub(id, name) {
-  showSubId = id; const catName = showParentName + ' / ' + name;
-  document.getElementById('showSearchWrap').style.display = 'none';
-  document.getElementById('showSearch').value = '';
-  document.getElementById('showCrumbTitle').textContent = catName;
-  const r = await fetch(`/api/shop/${shopId}/categories/${id}/images`);
-  const imgs = await r.json();
-  const grid = document.getElementById('showGrid'), empty = document.getElementById('showEmpty'); grid.className = 'photo-grid';
-  if (!imgs.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个小分类暂时没有在售图片'; return; }
-  empty.style.display = 'none';
-  grid.innerHTML = imgs.map(i => `
-    <div class="photo-card" data-id="${i.id}" data-number="${i.number}" data-url="${i.preview_url}" data-price="${escapeHtml(i.price || '')}" data-catid="${id}" data-catname="${escapeHtml(catName)}">
-      <img src="${i.preview_url}" loading="lazy" alt="">
-      <div class="bar"><span>#${i.number} <span class="price">${escapeHtml(formatPrice(i.price))}</span></span><button class="cart-mini" data-cart-id="${i.id}">+车</button></div>
-    </div>`).join('');
-  grid.querySelectorAll('.photo-card').forEach(el => {
-    const itemData = { imageId: Number(el.dataset.id), number: Number(el.dataset.number), previewUrl: el.dataset.url, price: el.dataset.price, categoryId: Number(el.dataset.catid), catName: el.dataset.catname };
-    el.onclick = e => { if (e.target.closest('[data-cart-id]')) { e.stopPropagation(); addToCart(itemData); refreshCartButtons(); return; } openPhotoViewer(itemData); };
-    const btn = el.querySelector('[data-cart-id]'); if (btn) btn.onclick = e => { e.stopPropagation(); addToCart(itemData); refreshCartButtons(); };
+  db.categories.forEach(c => {
+    if (c.parent_id === undefined) c.parent_id = null;
+    if (c.seller_id === undefined) c.seller_id = db.admins[0] ? db.admins[0].id : 1;
+    if (c.cover === undefined) c.cover = '';
+    if (!c.color) c.color = '#CFE8FF';
   });
-  refreshCartButtons();
-}
-document.getElementById('showBackBtn').onclick = () => {
-  if (showSubId) { showSubId = null; document.getElementById('showSearchWrap').style.display = 'block'; document.getElementById('showGrid').className = 'grid'; document.getElementById('showCrumbTitle').textContent = showParentName; renderShowChildren(); }
-  else loadShowTop();
-};
-document.getElementById('showSearch').addEventListener('input', () => { if (showParentId && !showSubId) renderShowChildren(); });
-
-function openPhotoViewer(item) {
-  viewingImage = item;
-  document.getElementById('viewerTitle').textContent = '图片编号 #' + item.number;
-  document.getElementById('viewerFullImg').src = item.previewUrl;
-  document.getElementById('viewerPrice').textContent = '价格：' + formatPrice(item.price);
-  refreshCartButtons(); document.getElementById('photoViewerModal').classList.add('show');
-}
-document.getElementById('viewerCloseBtn').onclick = () => document.getElementById('photoViewerModal').classList.remove('show');
-document.getElementById('viewerCartBtn').onclick = () => { if (!viewingImage) return; const ok = addToCart(viewingImage); refreshCartButtons(); if (ok) alert('已加入购物车'); };
-document.getElementById('viewerBuyBtn').onclick = () => { document.getElementById('photoViewerModal').classList.remove('show'); if (viewingImage) openBuyModalSingle(viewingImage); };
-
-function renderBuyItems(items) {
-  const box = document.getElementById('buyItemsBox'); if (!items.length) { box.innerHTML = ''; return; }
-  box.innerHTML = items.map(it => `<div class="buy-item"><img src="${it.previewUrl}" alt=""><div class="info"><b>编号 ${it.number}</b><div class="sub">${escapeHtml(it.catName || '')}</div><div class="price">${escapeHtml(formatPrice(it.price))}</div></div></div>`).join('');
-}
-function openBuyModalCommon() {
-  if (!pendingBuyItems.length) return;
-  shotDataUrl = '';
-  document.getElementById('buyTitle').textContent = buyMode === 'cart' ? `购物车结算 · 共 ${pendingBuyItems.length} 张` : `购买图片 · 编号 ${pendingBuyItems[0].number}`;
-  document.getElementById('buyPrice').textContent = '合计：¥' + sumPrice(pendingBuyItems).toFixed(2);
-  renderBuyItems(pendingBuyItems);
-  document.getElementById('buyerWechatInput').value = '';
-  document.getElementById('shotInput').value = '';
-  document.getElementById('shotPreview').style.display = 'none';
-  document.getElementById('buyMsg').textContent = '';
-  const qrBox = document.getElementById('qrBox');
-  if (shopInfo && shopInfo.payment_qr) qrBox.innerHTML = `<div style="font-size:13px;color:#6b7280;margin-bottom:6px">卖家收款码</div><img src="${shopInfo.payment_qr}" alt="收款码">`;
-  else qrBox.innerHTML = `<div style="font-size:13px;color:#b44a3c">卖家暂未上传收款码，请联系卖家</div>`;
-  document.getElementById('buyModal').classList.add('show');
-}
-function openBuyModalSingle(item) {
-  buyMode = 'single';
-  pendingBuyItems = [{ imageId: item.id, number: item.number, price: item.price, previewUrl: item.previewUrl, categoryId: item.categoryId, catName: item.catName }];
-  openBuyModalCommon();
-}
-function openBuyModalForCart() { if (!cart.length) return; buyMode = 'cart'; pendingBuyItems = cart.map(it => ({ ...it })); openBuyModalCommon(); }
-document.getElementById('buyCloseBtn').onclick = () => document.getElementById('buyModal').classList.remove('show');
-function compressShot(file) {
-  return new Promise(resolve => {
-    const reader = new FileReader();
-    reader.onload = e => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 600, scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
-        c.getContext('2d').drawImage(img, 0, 0, w, h);
-        resolve(c.toDataURL('image/jpeg', 0.78));
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
+  db.images.forEach(i => {
+    if (i.seller_id === undefined) i.seller_id = db.admins[0] ? db.admins[0].id : 1;
+    if (i.preview_key === undefined) i.preview_key = '';
+    if (i.enabled === undefined) i.enabled = 1;
+    if (i.draft === undefined) i.draft = 0;
+    if (i.claimed === undefined) i.claimed = 0;
+    if (i.sold === undefined) i.sold = 0;
+    if (i.watermark_combo_id === undefined) i.watermark_combo_id = '';
+    if (i.temp_watermark === undefined) i.temp_watermark = null;
+    if (i.sort_order === undefined) i.sort_order = i.number || i.id || 0;
+    if (i.price === undefined) i.price = '';
   });
+  return db;
 }
-document.getElementById('shotInput').onchange = async () => {
-  const f = document.getElementById('shotInput').files[0]; if (!f) return;
-  shotDataUrl = await compressShot(f);
-  const pv = document.getElementById('shotPreview'); pv.src = shotDataUrl; pv.style.display = 'block';
-};
-document.getElementById('submitOrderBtn').onclick = async () => {
-  const buyerWechat = document.getElementById('buyerWechatInput').value.trim();
-  const msg = document.getElementById('buyMsg'); msg.className = 'msg';
-  if (!buyerWechat) { msg.textContent = '请填写付款微信名字'; msg.className = 'msg err'; return; }
-  if (!shotDataUrl) { msg.textContent = '请上传付款截图'; msg.className = 'msg err'; return; }
-  if (!pendingBuyItems.length) { msg.textContent = '没有可提交的图片'; msg.className = 'msg err'; return; }
-  msg.textContent = '正在提交……';
+function tryReadDB(filePath) {
+  if (!fs.existsSync(filePath)) return null;
   try {
-    const payload = { items: pendingBuyItems.map(it => ({ imageId: it.imageId || it.id })), buyerWechat, screenshotDataUrl: shotDataUrl };
-    const r = await fetch(`/api/shop/${shopId}/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || '提交失败');
-    msg.textContent = '已提交，等卖家核对收款后把编号和密码发给你'; msg.className = 'msg ok';
-    if (buyMode === 'cart') { cart = []; saveCart(); renderCart(); refreshCartButtons(); }
-    setTimeout(() => document.getElementById('buyModal').classList.remove('show'), 1400);
-  } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
-};
+    return normalizeDB(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+  } catch (e) {
+    return null;
+  }
+}
+function loadDB() {
+  const main = tryReadDB(DB_PATH);
+  if (main) return main;
 
-async function loadClaimTop() {
-  claimParentId = null; claimParentName = ''; claimChildren = [];
-  document.getElementById('claimSearch').value = '';
-  document.getElementById('claimSearchWrap').style.display = 'none';
-  document.getElementById('claimCrumb').style.display = 'none';
-  const r = await fetch('/api/shop/' + shopId + '/categories');
-  claimTop = await r.json(); renderClaimTop();
+  const bak = tryReadDB(DB_BAK_PATH);
+  if (bak) {
+    try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
+    console.log('[恢复] 主数据库损坏，已从 db.json.bak 恢复');
+    return bak;
+  }
+
+  if (!fs.existsSync(DB_PATH) && !fs.existsSync(DB_BAK_PATH)) {
+    const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
+    fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2));
+    return initial;
+  }
+
+  throw new Error('db.json 无法解析，且没有可用备份 db.json.bak。为避免覆盖账号数据，服务停止启动。');
 }
-function renderClaimTop() {
-  const grid = document.getElementById('claimGrid'), empty = document.getElementById('claimEmpty'); grid.className = 'grid';
-  if (!claimTop.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '店铺还没有大分类～'; return; }
-  empty.style.display = 'none';
-  grid.innerHTML = claimTop.map(c => {
-    const hasCover = !!c.cover;
-    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || creamColor(c.id)}`;
-    return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击选小分类领取</div></div></div>`;
-  }).join('');
-  grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimParent(Number(el.dataset.id), el.dataset.name); });
-}
-async function openClaimParent(id, name) {
-  claimParentId = id; claimParentName = name;
-  document.getElementById('claimSearch').value = '';
-  document.getElementById('claimSearchWrap').style.display = 'block';
-  document.getElementById('claimCrumb').style.display = 'flex';
-  document.getElementById('claimCrumbTitle').textContent = name;
-  const r = await fetch(`/api/shop/${shopId}/categories/${id}/children`);
-  claimChildren = await r.json(); renderClaimChildren();
-}
-function renderClaimChildren() {
-  const kw = document.getElementById('claimSearch').value.trim();
-  const list = claimChildren.filter(c => looseMatch((c.name || '') + ' ' + (c.description || ''), kw));
-  const grid = document.getElementById('claimGrid'), empty = document.getElementById('claimEmpty'); grid.className = 'grid';
-  if (!claimChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
-  if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
-  empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击输入编号密码领取</div></div></div>`).join('');
-  grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimModal(Number(el.dataset.id), el.dataset.name); });
-}
-document.getElementById('claimBackBtn').onclick = () => { if (claimParentId) loadClaimTop(); };
-document.getElementById('claimSearch').addEventListener('input', () => { if (claimParentId) renderClaimChildren(); });
-function openClaimModal(subId, subName) {
-  claimingSubId = subId;
-  document.getElementById('claimTitle').textContent = '领取图片 · ' + claimParentName + ' / ' + subName;
-  document.getElementById('claimNumberInput').value = ''; document.getElementById('claimPwdInput').value = ''; document.getElementById('claimWechatInput').value = '';
-  document.getElementById('claimMsg').textContent = ''; document.getElementById('claimModal').classList.add('show');
-}
-document.getElementById('claimCloseBtn').onclick = () => document.getElementById('claimModal').classList.remove('show');
-document.getElementById('claimDownloadBtn').onclick = async () => {
-  const number = document.getElementById('claimNumberInput').value.trim();
-  const password = document.getElementById('claimPwdInput').value;
-  const buyerWechat = document.getElementById('claimWechatInput').value.trim();
-  const msg = document.getElementById('claimMsg'); msg.className = 'msg';
-  if (!number || !password) { msg.textContent = '请填写编号和密码'; msg.className = 'msg err'; return; }
-  if (!buyerWechat) { msg.textContent = '请填写你的微信名'; msg.className = 'msg err'; return; }
-  msg.textContent = '正在验证并下载……';
+function saveDB(db) {
+  const tmp = DB_PATH + '.tmp';
+  const json = JSON.stringify(db, null, 2);
+  fs.writeFileSync(tmp, json);
   try {
-    const r = await fetch(`/api/shop/${shopId}/download`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categoryId: claimingSubId, number: Number(number), password, buyerWechat }) });
-    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || '验证失败'); }
-    const blob = await r.blob();
-    const cd = r.headers.get('Content-Disposition') || '';
-    let fname = '图片-' + number;
-    const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i);
-    if (m) fname = decodeURIComponent(m[1].replace(/"/g, ''));
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = fname;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    msg.textContent = '下载成功，已记录领取，微信名：' + buyerWechat; msg.className = 'msg ok';
-    loadShowTop();
-  } catch (e) { msg.textContent = e.message || '编号或密码不对'; msg.className = 'msg err'; }
-};
+    if (fs.existsSync(DB_PATH)) {
+      try {
+        const current = fs.readFileSync(DB_PATH, 'utf8');
+        JSON.parse(current);
+        fs.copyFileSync(DB_PATH, DB_BAK_PATH);
+      } catch (e) {}
+    }
+  } catch (e) {}
+  fs.renameSync(tmp, DB_PATH);
+}
 
-(async function init() {
-  const saved = localStorage.getItem(SHOP_KEY);
-  if (saved) {
-    document.getElementById('shopIdInput').value = saved;
-    const ok = await enterShop(saved);
-    if (ok) return;
+(async () => {
+  let db;
+  try {
+    db = loadDB();
+  } catch (e) {
+    console.error('[严重错误]', e.message);
+    process.exit(1);
+  }
+
+  if (db.admins.length === 0) {
+    const username = process.env.ADMIN_USERNAME || 'admin';
+    const password = process.env.ADMIN_PASSWORD || 'admin123456';
+    const sid = genShopId(new Set());
+    db.admins.push({
+      id: 1, username, shop_id: sid, avatar: '', payment_qr: '',
+      watermarks: [], watermark_combos: [],
+      password_hash: await bcrypt.hash(password, 10),
+      created_at: new Date().toISOString()
+    });
+    saveDB(db);
+    console.log(`[初始化] 管理员: ${username} / ${password} / 店铺ID: ${sid}`);
+  } else {
+    saveDB(db);
   }
 })();
-</script>
-</body>
-</html>
+
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true }));
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'ai-image-shop-session-secret-change-me',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
+}));
+
+// 单张图片上限 50MB
+const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
+const uploadSeparate = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
+
+function parseCookies(str) {
+  const out = {};
+  (str || '').split(';').forEach(p => {
+    const idx = p.indexOf('=');
+    if (idx > -1) out[p.slice(0, idx).trim()] = decodeURIComponent(p.slice(idx + 1).trim());
+  });
+  return out;
+}
+function issueToken(db, adminId) {
+  const token = crypto.randomBytes(24).toString('hex');
+  db.tokens.push({ token, admin_id: adminId, created_at: new Date().toISOString() });
+  if (db.tokens.length > 200) db.tokens = db.tokens.slice(-200);
+  return token;
+}
+function getAdminFromRequest(req, db) {
+  if (req.session && req.session.adminId) {
+    const a = db.admins.find(x => x.id === req.session.adminId);
+    if (a) return a;
+  }
+  const cookies = parseCookies(req.headers.cookie || '');
+  const token = req.headers['x-admin-token'] || cookies.admin_token;
+  if (token) {
+    const t = db.tokens.find(x => x.token === token);
+    if (t) {
+      const a = db.admins.find(x => x.id === t.admin_id);
+      if (a) return a;
+    }
+  }
+  return null;
+}
+function requireAdmin(req, res, next) {
+  const db = loadDB();
+  const admin = getAdminFromRequest(req, db);
+  if (!admin) return res.status(401).json({ error: '请先登录' });
+  req.session.adminId = admin.id;
+  next();
+}
+function getChildIds(db, parentId, sellerId) {
+  const ids = new Set([parentId]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    db.categories.forEach(c => {
+      if (c.seller_id === sellerId && c.parent_id && ids.has(c.parent_id) && !ids.has(c.id)) {
+        ids.add(c.id); changed = true;
+      }
+    });
+  }
+  return ids;
+}
+function saveDataUrl(dataUrl, dir) {
+  if (!dataUrl || typeof dataUrl !== 'string') return '';
+  const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+  if (!m) return '';
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 20 * 1024 * 1024) throw new Error('图片太大');
+  const ext = m[1].toLowerCase() === 'png' ? 'png' : 'jpg';
+  const key = crypto.randomUUID() + '.' + ext;
+  fs.writeFileSync(path.join(dir, key), buf);
+  return key;
+}
+function findAdminByShopId(db, shopId) {
+  return db.admins.find(a => String(a.shop_id) === String(shopId));
+}
+function userPublic(a, token) {
+  const u = { id: a.id, username: a.username, avatar: a.avatar || '', shop_id: a.shop_id, payment_qr: a.payment_qr || '' };
+  if (token) u.token = token;
+  return u;
+}
+function moveFile(src, dest) {
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
+  fs.unlinkSync(src);
+}
+function renumberCategory(db, catId, sellerId) {
+  const imgs = db.images
+    .filter(i => i.category_id === catId && i.seller_id === sellerId)
+    .sort((a, b) => (Number(a.sort_order) || a.number || 0) - (Number(b.sort_order) || b.number || 0));
+  imgs.forEach((img, idx) => { img.sort_order = idx + 1; img.number = idx + 1; });
+}
+function parsePriceNumber(v) {
+  if (v === undefined || v === null) return 0;
+  const s = String(v).replace(/[^\d.]/g, '');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+function adjustPriceString(orig, delta) {
+  if (!orig || typeof orig !== 'string') return orig || '';
+  const s = orig.trim();
+  if (!s) return orig;
+  let prefix = '', suffix = '', numStr = s;
+  if (/^[¥￥]/.test(s)) { prefix = s[0]; numStr = s.slice(1); }
+  else if (/元$/.test(s)) { suffix = '元'; numStr = s.slice(0, -1); }
+  const cleaned = numStr.replace(/[^\d.]/g, '');
+  const n = parseFloat(cleaned);
+  if (isNaN(n)) return orig;
+  let newN = n + Number(delta);
+  if (isNaN(newN)) return orig;
+  if (newN < 0) newN = 0;
+  newN = Math.round(newN * 100) / 100;
+  let str = String(newN);
+  if (str.includes('.')) str = str.replace(/\.?0+$/, '');
+  return prefix + str + suffix;
+}
+function getOrderRawItems(o) {
+  if (Array.isArray(o.items) && o.items.length) return o.items;
+  if (o.image_id) return [{ image_id: o.image_id, image_number: o.image_number, category_id: o.category_id, price: o.price || '' }];
+  return [];
+}
+function buildOrderItemsForAdmin(db, o, sellerId) {
+  const rawItems = getOrderRawItems(o);
+  return rawItems.map(it => {
+    const img = db.images.find(i => i.id === Number(it.image_id) && i.seller_id === sellerId);
+    const catId = it.category_id || (img ? img.category_id : null);
+    const cat = db.categories.find(c => c.id === Number(catId) && c.seller_id === sellerId);
+    const parent = cat && cat.parent_id ? db.categories.find(c => c.id === cat.parent_id && c.seller_id === sellerId) : null;
+    return {
+      image_id: Number(it.image_id),
+      image_number: it.image_number !== undefined ? it.image_number : (img ? img.number : ''),
+      category_id: cat ? cat.id : catId,
+      parent_name: parent ? parent.name : '',
+      sub_name: cat ? cat.name : '',
+      price: it.price !== undefined ? it.price : (img ? (img.price || '') : ''),
+      preview_url: '/api/preview/' + Number(it.image_id),
+      original_name: img ? img.original_name : '',
+      password: (o.status === 'confirmed' && img) ? (img.plain_password || '') : ''
+    };
+  });
+}
+
+// ---- 卖家注册/登录 ----
+app.post('/api/admin/register', async (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  if (username.length < 2) return res.status(400).json({ error: '用户名至少 2 个字符' });
+  if (password.length < 4) return res.status(400).json({ error: '密码至少 4 位' });
+  const db = loadDB();
+  if (db.admins.some(a => a.username.toLowerCase() === username.toLowerCase())) return res.status(400).json({ error: '用户名已存在' });
+  const maxId = db.admins.length ? Math.max(...db.admins.map(a => a.id)) : 0;
+  const sid = genShopId(new Set(db.admins.map(a => String(a.shop_id))));
+  const admin = {
+    id: maxId + 1, username, shop_id: sid, avatar: '', payment_qr: '',
+    watermarks: [], watermark_combos: [],
+    password_hash: await bcrypt.hash(password, 10),
+    created_at: new Date().toISOString()
+  };
+  db.admins.push(admin);
+  const token = issueToken(db, admin.id);
+  saveDB(db);
+  req.session.adminId = admin.id;
+  res.cookie('admin_token', token, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' });
+  res.json({ ok: true, token, user: userPublic(admin, token) });
+});
+
+app.post('/api/admin/login', async (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  const db = loadDB();
+  const admin = db.admins.find(a => a.username.toLowerCase() === username.toLowerCase());
+  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ error: '用户名或密码错误' });
+  const token = issueToken(db, admin.id);
+  saveDB(db);
+  req.session.adminId = admin.id;
+  res.cookie('admin_token', token, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' });
+  res.json({ ok: true, token, user: userPublic(admin, token) });
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  const db = loadDB();
+  const cookies = parseCookies(req.headers.cookie || '');
+  const token = req.headers['x-admin-token'] || cookies.admin_token;
+  if (token) { db.tokens = db.tokens.filter(t => t.token !== token); saveDB(db); }
+  res.clearCookie('admin_token');
+  req.session.destroy(() => res.json({ ok: true }));
+});
+
+app.get('/api/admin/me', (req, res) => {
+  const db = loadDB();
+  const admin = getAdminFromRequest(req, db);
+  if (!admin) return res.json({ loggedIn: false });
+  req.session.adminId = admin.id;
+  res.json({ loggedIn: true, user: userPublic(admin) });
+});
+
+app.put('/api/admin/profile', requireAdmin, async (req, res) => {
+  const db = loadDB();
+  const admin = db.admins.find(a => a.id === req.session.adminId);
+  if (!admin) return res.status(404).json({ error: '账号不存在' });
+  const { username, avatar, payment_qr, currentPassword, newPassword } = req.body;
+  if (username !== undefined) {
+    const uname = String(username).trim();
+    if (uname.length < 2) return res.status(400).json({ error: '用户名至少 2 个字符' });
+    if (db.admins.some(a => a.id !== admin.id && a.username.toLowerCase() === uname.toLowerCase())) return res.status(400).json({ error: '用户名已被占用' });
+    admin.username = uname;
+  }
+  if (avatar !== undefined) {
+    if (typeof avatar !== 'string' || avatar.length > 2000000) return res.status(400).json({ error: '头像太大' });
+    admin.avatar = avatar;
+  }
+  if (payment_qr !== undefined) {
+    if (typeof payment_qr !== 'string' || payment_qr.length > 2000000) return res.status(400).json({ error: '收款码太大' });
+    admin.payment_qr = payment_qr;
+  }
+  if (newPassword) {
+    if (!currentPassword) return res.status(400).json({ error: '请输入原密码' });
+    const ok = await bcrypt.compare(String(currentPassword), admin.password_hash);
+    if (!ok) return res.status(400).json({ error: '原密码错误' });
+    if (String(newPassword).length < 4) return res.status(400).json({ error: '新密码至少 4 位' });
+    admin.password_hash = await bcrypt.hash(String(newPassword), 10);
+  }
+  saveDB(db);
+  res.json({ ok: true, user: userPublic(admin) });
+});
+
+// ---- 水印 ----
+app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const admin = db.admins.find(a => a.id === req.session.adminId);
+  res.json({ watermarks: admin.watermarks || [], combos: admin.watermark_combos || [] });
+});
+app.put('/api/admin/watermarks', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const admin = db.admins.find(a => a.id === req.session.adminId);
+  const { watermarks, combos } = req.body;
+  if (!Array.isArray(watermarks) || !Array.isArray(combos)) return res.status(400).json({ error: '数据格式不对' });
+  admin.watermarks = watermarks;
+  admin.watermark_combos = combos;
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// ---- 分类 ----
+app.get('/api/admin/categories', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const myCats = db.categories.filter(c => c.seller_id === sellerId);
+  const myImages = db.images.filter(i => i.seller_id === sellerId);
+  res.json(myCats.map(c => {
+    const childIds = getChildIds(db, c.id, sellerId);
+    return { ...c, imageCount: myImages.filter(i => childIds.has(i.category_id)).length, subCount: myCats.filter(x => x.parent_id === c.id).length };
+  }));
+});
+app.post('/api/admin/categories', requireAdmin, (req, res) => {
+  const { name, description, color, parentId, cover } = req.body;
+  if (!name || !String(name).trim()) return res.status(400).json({ error: '分类名不能为空' });
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const pid = parentId ? Number(parentId) : null;
+  if (pid) {
+    const parent = db.categories.find(c => c.id === pid && c.seller_id === sellerId);
+    if (!parent) return res.status(404).json({ error: '大分类不存在' });
+  }
+  const safeCover = (!pid && typeof cover === 'string' && cover.length <= 2000000) ? cover : '';
+  const cat = {
+    id: db.categories.length ? Math.max(...db.categories.map(c => c.id)) + 1 : 1,
+    seller_id: sellerId, parent_id: pid,
+    name: String(name).trim(),
+    description: description ? String(description).trim() : '',
+    color: color || '#CFE8FF', cover: safeCover,
+    created_at: new Date().toISOString()
+  };
+  db.categories.push(cat);
+  saveDB(db);
+  res.json(cat);
+});
+app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const cat = db.categories.find(c => c.id === Number(req.params.id) && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const { name, description, color, cover } = req.body;
+  if (name !== undefined) {
+    if (!String(name).trim()) return res.status(400).json({ error: '分类名不能为空' });
+    cat.name = String(name).trim();
+  }
+  if (description !== undefined) cat.description = String(description).trim();
+  if (color !== undefined && cat.parent_id) cat.color = color;
+  if (cover !== undefined && !cat.parent_id && typeof cover === 'string' && cover.length <= 2000000) cat.cover = cover;
+  saveDB(db);
+  res.json(cat);
+});
+app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const id = Number(req.params.id);
+  const target = db.categories.find(c => c.id === id && c.seller_id === sellerId);
+  if (!target) return res.status(404).json({ error: '分类不存在' });
+  const ids = getChildIds(db, id, sellerId);
+  const deletedImageIds = new Set();
+  db.images.filter(i => ids.has(i.category_id) && i.seller_id === sellerId).forEach(img => {
+    deletedImageIds.add(img.id);
+    const p = path.join(UPLOAD_DIR, img.file_key);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+    if (img.preview_key) { const pp = path.join(PREVIEW_DIR, img.preview_key); if (fs.existsSync(pp)) fs.unlinkSync(pp); }
+  });
+  db.claims = db.claims.filter(cl => !deletedImageIds.has(cl.image_id));
+  db.images = db.images.filter(i => !(ids.has(i.category_id) && i.seller_id === sellerId));
+  db.categories = db.categories.filter(c => !ids.has(c.id));
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// ---- 同时上传：默认待上架 ----
+app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async (req, res) => {
+  const { categoryId, passwords, previews, watermarkComboIds, prices } = req.body;
+  let pwdList = [], previewList = [], comboIdList = [], priceList = [];
+  try { pwdList = JSON.parse(passwords || '[]'); } catch (e) {}
+  try { previewList = JSON.parse(previews || '[]'); } catch (e) {}
+  try { comboIdList = JSON.parse(watermarkComboIds || '[]'); } catch (e) {}
+  try { priceList = JSON.parse(prices || '[]'); } catch (e) {}
+  const catId = Number(categoryId);
+  const sellerId = req.session.adminId;
+  const db = loadDB();
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
+  const existing = db.images.filter(i => i.category_id === catId);
+  let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
+  let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
+  let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
+  const results = [];
+  for (let i = 0; i < req.files.length; i++) {
+    const file = req.files[i];
+    const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
+    const price = (priceList[i] !== undefined) ? String(priceList[i]).trim() : '';
+    let previewKey = '';
+    if (previewList[i]) { try { previewKey = saveDataUrl(previewList[i], PREVIEW_DIR); } catch (e) {} }
+    maxNum++; maxId++; maxSort++;
+    const img = {
+      id: maxId, seller_id: sellerId, category_id: catId, number: maxNum, sort_order: maxSort,
+      file_key: file.filename, preview_key: previewKey,
+      watermark_combo_id: comboIdList[i] ? String(comboIdList[i]) : '',
+      temp_watermark: null, price,
+      original_name: file.originalname, mime_type: file.mimetype,
+      password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
+      enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
+    };
+    db.images.push(img);
+    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
+  }
+  saveDB(db);
+  res.json({ ok: true, images: results });
+});
+
+// ---- 分别上传：默认待上架 ----
+app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.fields([
+  { name: 'displayFiles', maxCount: 200 },
+  { name: 'claimFiles', maxCount: 200 }
+]), async (req, res) => {
+  const displayFiles = (req.files && req.files.displayFiles) || [];
+  const claimFiles = (req.files && req.files.claimFiles) || [];
+  if (!displayFiles.length || !claimFiles.length) return res.status(400).json({ error: '展示图和领取图都要选' });
+  if (displayFiles.length !== claimFiles.length) return res.status(400).json({ error: '展示图和领取图数量必须一致' });
+  const { categoryId, passwords, prices } = req.body;
+  let pwdList = [], priceList = [];
+  try { pwdList = JSON.parse(passwords || '[]'); } catch (e) {}
+  try { priceList = JSON.parse(prices || '[]'); } catch (e) {}
+  const catId = Number(categoryId);
+  const sellerId = req.session.adminId;
+  const db = loadDB();
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
+  const existing = db.images.filter(i => i.category_id === catId);
+  let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
+  let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
+  let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
+  const results = [];
+  for (let i = 0; i < claimFiles.length; i++) {
+    const claim = claimFiles[i], display = displayFiles[i];
+    const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
+    const price = (priceList[i] !== undefined) ? String(priceList[i]).trim() : '';
+    const claimExt = path.extname(claim.originalname) || (claim.mimetype === 'image/png' ? '.png' : '.jpg');
+    const displayExt = path.extname(display.originalname) || (display.mimetype === 'image/png' ? '.png' : '.jpg');
+    const claimKey = crypto.randomUUID() + claimExt;
+    const previewKey = crypto.randomUUID() + displayExt;
+    moveFile(claim.path, path.join(UPLOAD_DIR, claimKey));
+    moveFile(display.path, path.join(PREVIEW_DIR, previewKey));
+    maxNum++; maxId++; maxSort++;
+    const img = {
+      id: maxId, seller_id: sellerId, category_id: catId, number: maxNum, sort_order: maxSort,
+      file_key: claimKey, preview_key: previewKey,
+      watermark_combo_id: '', temp_watermark: null, price,
+      original_name: claim.originalname, mime_type: claim.mimetype,
+      password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
+      enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
+    };
+    db.images.push(img);
+    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
+  }
+  saveDB(db);
+  res.json({ ok: true, images: results });
+});
+
+// ---- 排序 ----
+app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
+  const { order } = req.body;
+  if (!Array.isArray(order)) return res.status(400).json({ error: '排序数据格式不对' });
+  const catId = Number(req.params.id), sellerId = req.session.adminId;
+  const db = loadDB();
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const imgs = db.images.filter(i => i.category_id === catId && i.seller_id === sellerId);
+  const idSet = new Set(imgs.map(i => i.id));
+  const validOrder = order.map(Number).filter(id => idSet.has(id));
+  if (validOrder.length !== imgs.length) return res.status(400).json({ error: '排序列表不完整' });
+  validOrder.forEach((id, idx) => { const img = db.images.find(i => i.id === id); if (img) { img.sort_order = idx + 1; img.number = idx + 1; } });
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// ---- 一键倒序 ----
+app.post('/api/admin/categories/:id/reverse', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const imgs = db.images
+    .filter(i => i.category_id === catId && i.seller_id === sellerId)
+    .sort((a, b) => (Number(a.sort_order) || a.number || 0) - (Number(b.sort_order) || b.number || 0));
+  imgs.reverse();
+  imgs.forEach((img, idx) => { img.sort_order = idx + 1; img.number = idx + 1; });
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// ---- 一键上架待上架 ----
+app.post('/api/admin/categories/:id/publish-drafts', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  let count = 0;
+  db.images.filter(i => i.category_id === catId && i.seller_id === sellerId && i.draft === 1).forEach(i => { i.draft = 0; i.enabled = 1; count++; });
+  saveDB(db);
+  res.json({ ok: true, count });
+});
+
+app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  res.json(db.images
+    .filter(i => i.category_id === catId && i.seller_id === sellerId)
+    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
+    .map(i => {
+      const imgClaims = db.claims.filter(cl => cl.image_id === i.id && cl.seller_id === sellerId).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      return {
+        id: i.id, number: i.number, original_name: i.original_name,
+        enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0, has_preview: !!i.preview_key,
+        watermark_combo_id: i.watermark_combo_id || '', temp_watermark: i.temp_watermark || null,
+        plain_password: i.plain_password || '', sort_order: i.sort_order, price: i.price || '',
+        claim_count: imgClaims.length,
+        last_claim_wechat: imgClaims.length ? (imgClaims[0].buyer_wechat || '') : '',
+        claims: imgClaims.map(cl => ({ wechat: cl.buyer_wechat, created_at: cl.created_at }))
+      };
+    }));
+});
+
+// ---- 单图改价 / 一键定价 / 加减价 / 原图 / 预览 / 密码 / 删除 / 上下架 ----
+app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
+  if (!img) return res.status(404).json({ error: '图片不存在' });
+  img.price = req.body.price === undefined ? '' : String(req.body.price).trim();
+  saveDB(db);
+  res.json({ ok: true, price: img.price });
+});
+app.put('/api/admin/categories/:id/batch-price', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const price = req.body.price === undefined ? '' : String(req.body.price).trim();
+  db.images.filter(i => i.category_id === catId && i.seller_id === sellerId).forEach(i => { i.price = price; });
+  saveDB(db);
+  res.json({ ok: true, price });
+});
+app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const delta = Number(req.body.delta);
+  if (!delta || isNaN(delta)) return res.status(400).json({ error: 'delta 无效' });
+  let adjusted = 0, skipped = 0;
+  db.images.filter(i => i.category_id === catId && i.seller_id === sellerId).forEach(i => {
+    const oldPrice = i.price || '';
+    const newPrice = adjustPriceString(oldPrice, delta);
+    if (!oldPrice || newPrice === oldPrice) skipped++;
+    else { i.price = newPrice; adjusted++; }
+  });
+  saveDB(db);
+  res.json({ ok: true, adjusted, skipped });
+});
+app.get('/api/admin/images/:id/raw', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
+  if (!img) return res.status(404).json({ error: '图片不存在' });
+  const p = path.join(UPLOAD_DIR, img.file_key);
+  if (!fs.existsSync(p)) return res.status(404).json({ error: '文件不存在' });
+  res.sendFile(p);
+});
+app.put('/api/admin/images/:id/preview', requireAdmin, (req, res) => {
+  const { previewDataUrl, watermarkComboId, tempWatermark } = req.body;
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
+  if (!img) return res.status(404).json({ error: '图片不存在' });
+  try {
+    const key = saveDataUrl(previewDataUrl, PREVIEW_DIR);
+    if (!key) return res.status(400).json({ error: '预览图无效' });
+    if (img.preview_key) { const oldPath = path.join(PREVIEW_DIR, img.preview_key); if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath); }
+    img.preview_key = key;
+    if (watermarkComboId !== undefined) img.watermark_combo_id = String(watermarkComboId || '');
+    if (tempWatermark !== undefined) img.temp_watermark = tempWatermark;
+    saveDB(db);
+    res.json({ ok: true, watermark_combo_id: img.watermark_combo_id });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.put('/api/admin/images/:id/password', requireAdmin, async (req, res) => {
+  const { password } = req.body;
+  if (!password) return res.status(400).json({ error: '密码不能为空' });
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
+  if (!img) return res.status(404).json({ error: '图片不存在' });
+  img.password_hash = await bcrypt.hash(String(password), 10);
+  img.plain_password = String(password);
+  saveDB(db);
+  res.json({ ok: true });
+});
+app.delete('/api/admin/images/:id', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const id = Number(req.params.id);
+  const idx = db.images.findIndex(i => i.id === id && i.seller_id === sellerId);
+  if (idx === -1) return res.status(404).json({ error: '图片不存在' });
+  const img = db.images[idx];
+  const catId = img.category_id;
+  const p = path.join(UPLOAD_DIR, img.file_key);
+  if (fs.existsSync(p)) fs.unlinkSync(p);
+  if (img.preview_key) { const pp = path.join(PREVIEW_DIR, img.preview_key); if (fs.existsSync(pp)) fs.unlinkSync(pp); }
+  db.claims = db.claims.filter(cl => cl.image_id !== img.id);
+  db.images.splice(idx, 1);
+  renumberCategory(db, catId, sellerId);
+  saveDB(db);
+  res.json({ ok: true });
+});
+app.put('/api/admin/images/:id/toggle', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
+  if (!img) return res.status(404).json({ error: '图片不存在' });
+  img.enabled = img.enabled ? 0 : 1;
+  img.draft = 0;
+  saveDB(db);
+  res.json({ ok: true, enabled: img.enabled });
+});
+app.put('/api/admin/images/:id/unpublish', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
+  if (!img) return res.status(404).json({ error: '图片不存在' });
+  img.enabled = 0;
+  img.draft = 0;
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// ---- 订单 ----
+app.get('/api/admin/orders', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const list = db.orders
+    .filter(o => o.seller_id === sellerId)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .map(o => {
+      const items = buildOrderItemsForAdmin(db, o, sellerId);
+      const total = o.total_price !== undefined ? Number(o.total_price) : items.reduce((sum, it) => sum + parsePriceNumber(it.price), 0);
+      return {
+        id: o.id, buyer_wechat: o.buyer_wechat, status: o.status,
+        created_at: o.created_at, confirmed_at: o.confirmed_at || '',
+        items, image_count: items.length, total_price: total,
+        screenshot_url: '/api/admin/orders/' + o.id + '/screenshot'
+      };
+    });
+  res.json(list);
+});
+app.get('/api/admin/orders/:id/screenshot', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
+  if (!order || !order.screenshot_key) return res.status(404).json({ error: '截图不存在' });
+  const p = path.join(SCREENSHOT_DIR, order.screenshot_key);
+  if (!fs.existsSync(p)) return res.status(404).json({ error: '文件不存在' });
+  res.sendFile(p);
+});
+app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const admin = db.admins.find(a => a.id === sellerId);
+  const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === sellerId);
+  if (!order) return res.status(404).json({ error: '订单不存在' });
+  const rawItems = getOrderRawItems(order);
+  const deliveryItems = [];
+  rawItems.forEach(it => {
+    const img = db.images.find(i => i.id === Number(it.image_id) && i.seller_id === sellerId);
+    if (!img) return;
+    img.enabled = 0;
+    img.draft = 0;
+    img.sold = 1;
+    const cat = db.categories.find(c => c.id === img.category_id && c.seller_id === sellerId);
+    const parent = cat && cat.parent_id ? db.categories.find(c => c.id === cat.parent_id && c.seller_id === sellerId) : null;
+    deliveryItems.push({
+      image_id: img.id,
+      parentName: parent ? parent.name : '',
+      subName: cat ? cat.name : '',
+      number: img.number,
+      password: img.plain_password || '',
+      price: img.price || ''
+    });
+  });
+  order.status = 'confirmed';
+  order.confirmed_at = new Date().toISOString();
+  saveDB(db);
+  res.json({ ok: true, delivery: { shop_id: admin ? admin.shop_id : '', items: deliveryItems } });
+});
+app.post('/api/admin/orders/:id/reject', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
+  if (!order) return res.status(404).json({ error: '订单不存在' });
+  order.status = 'rejected';
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// ---- 买家公开接口 ----
+app.get('/api/shop/:shopId/info', (req, res) => {
+  const db = loadDB();
+  const admin = findAdminByShopId(db, req.params.shopId);
+  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
+  res.json({ id: admin.id, username: admin.username, avatar: admin.avatar || '', shop_id: admin.shop_id, payment_qr: admin.payment_qr || '' });
+});
+app.get('/api/shop/:shopId/categories', (req, res) => {
+  const db = loadDB();
+  const admin = findAdminByShopId(db, req.params.shopId);
+  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
+  const topCats = db.categories.filter(c => c.seller_id === admin.id && !c.parent_id);
+  res.json(topCats.map(c => ({
+    id: c.id, name: c.name, description: c.description || '', cover: c.cover || '', color: c.color || '#CFE8FF',
+    subCount: db.categories.filter(x => x.parent_id === c.id && x.seller_id === admin.id).length
+  })));
+});
+app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
+  const db = loadDB();
+  const admin = findAdminByShopId(db, req.params.shopId);
+  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
+  const parentId = Number(req.params.id);
+  const parent = db.categories.find(c => c.id === parentId && c.seller_id === admin.id);
+  if (!parent) return res.status(404).json({ error: '大分类不存在' });
+  const children = db.categories.filter(c => c.parent_id === parentId && c.seller_id === admin.id);
+  res.json(children.map(c => ({
+    id: c.id, name: c.name, description: c.description || '', color: c.color || '#CFE8FF',
+    imageCount: db.images.filter(i => i.category_id === c.id && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold).length
+  })));
+});
+app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
+  const db = loadDB();
+  const admin = findAdminByShopId(db, req.params.shopId);
+  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === admin.id);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  res.json(db.images
+    .filter(i => i.category_id === catId && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold)
+    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
+    .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
+});
+
+// 只返回展示图，不回退原图
+app.get('/api/preview/:id', (req, res) => {
+  const db = loadDB();
+  const img = db.images.find(i => i.id === Number(req.params.id));
+  if (!img) return res.status(404).end();
+  if (!img.preview_key) return res.status(404).end();
+  const p = path.join(PREVIEW_DIR, img.preview_key);
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(p);
+});
+
+app.post('/api/shop/:shopId/orders', (req, res) => {
+  const db = loadDB();
+  const admin = findAdminByShopId(db, req.params.shopId);
+  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
+  const { imageId, buyerWechat, screenshotDataUrl } = req.body;
+  const wechat = String(buyerWechat || '').trim();
+  if (!wechat) return res.status(400).json({ error: '请填写付款微信名字' });
+  let requestItems = [];
+  if (Array.isArray(req.body.items) && req.body.items.length) requestItems = req.body.items;
+  else if (imageId) requestItems = [{ imageId }];
+  if (!requestItems.length) return res.status(400).json({ error: '请选择要购买的图片' });
+  const seen = new Set(); const orderItems = [];
+  for (const reqItem of requestItems) {
+    const id = Number(reqItem && (reqItem.imageId || reqItem.id) ? (reqItem.imageId || reqItem.id) : reqItem);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const img = db.images.find(i => i.id === id && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold);
+    if (!img) return res.status(400).json({ error: '图片不存在或已下架' });
+    orderItems.push({ image_id: img.id, image_number: img.number, category_id: img.category_id, price: img.price || '' });
+  }
+  if (!orderItems.length) return res.status(400).json({ error: '没有可购买的图片' });
+  let shotKey = '';
+  try { shotKey = saveDataUrl(screenshotDataUrl, SCREENSHOT_DIR); } catch (e) { return res.status(400).json({ error: e.message }); }
+  if (!shotKey) return res.status(400).json({ error: '请上传付款截图' });
+  const maxId = db.orders.length ? Math.max(...db.orders.map(o => o.id)) : 0;
+  const totalPrice = orderItems.reduce((sum, it) => sum + parsePriceNumber(it.price), 0);
+  const first = orderItems[0];
+  db.orders.push({
+    id: maxId + 1, seller_id: admin.id, buyer_wechat: wechat, screenshot_key: shotKey,
+    status: 'pending', created_at: new Date().toISOString(),
+    items: orderItems, total_price: totalPrice,
+    parent_id: null, category_id: first.category_id, image_id: first.image_id, image_number: first.image_number, price: first.price || ''
+  });
+  saveDB(db);
+  res.json({ ok: true, orderId: maxId + 1, itemCount: orderItems.length });
+});
+
+app.post('/api/shop/:shopId/download', async (req, res) => {
+  const db = loadDB();
+  const admin = findAdminByShopId(db, req.params.shopId);
+  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
+  const { categoryId, number, password, buyerWechat } = req.body;
+  const wechat = String(buyerWechat || '').trim();
+  if (!wechat) return res.status(400).json({ error: '请填写你的微信名' });
+  const cat = db.categories.find(c => c.id === Number(categoryId) && c.seller_id === admin.id);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const img = db.images.find(i => i.category_id === cat.id && i.number === Number(number) && i.seller_id === admin.id);
+  if (!img) return res.status(404).json({ error: '编号不存在' });
+  const ok = await bcrypt.compare(String(password || ''), img.password_hash);
+  if (!ok) return res.status(401).json({ error: '密码错误' });
+  const filePath = path.join(UPLOAD_DIR, img.file_key);
+  if (!fs.existsSync(filePath)) return res.status(404).json({ error: '文件不存在' });
+  const maxClaimId = db.claims.length ? Math.max(...db.claims.map(c => c.id)) : 0;
+  db.claims.push({
+    id: maxClaimId + 1, seller_id: admin.id, category_id: cat.id,
+    image_id: img.id, image_number: img.number, buyer_wechat: wechat,
+    created_at: new Date().toISOString()
+  });
+  img.claimed = 1;
+  img.sold = 1;
+  img.enabled = 0;
+  img.draft = 0;
+  saveDB(db);
+  const ext = path.extname(img.original_name) || '';
+  res.download(filePath, `图片-${number}${ext}`);
+});
+
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+
+app.listen(PORT, () => console.log(`运行在 http://localhost:${PORT}`));
