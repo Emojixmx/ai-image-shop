@@ -86,10 +86,12 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 .img-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
 @media (min-width:620px){.img-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}}
 .img-card{border:1px solid #e5e7eb;border-radius:8px;background:#fff;overflow:hidden;cursor:grab;min-width:0}
+.img-card.draft-card{border-color:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.12)}
 .img-card .thumb{width:100%;height:72px;object-fit:cover;background:#f3f4f6;display:block}
 @media (min-width:620px){.img-card .thumb{height:110px;object-fit:contain}}
 .img-card .body{padding:4px}
 .img-card .line1{display:flex;justify-content:space-between;font-size:10px;font-weight:700;gap:2px;line-height:1.2}
+.img-card .line1 .draft-tag{color:#b45309;background:#fef3c7;border-radius:4px;padding:0 3px}
 .img-card .line2{font-size:9px;color:#6b7280;margin:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .img-card .line3{font-size:9px;color:#4f46e5;margin:1px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .img-card .btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
@@ -186,7 +188,7 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
               <tbody id="pendingTbody"></tbody>
             </table>
           </div>
-          <button class="btn" id="uploadBtn" style="display:none">上传并自动编号</button>
+          <button class="btn" id="uploadBtn" style="display:none">上传并自动编号（先待上架）</button>
           <div class="msg" id="uploadMsg"></div>
         </div>
 
@@ -200,7 +202,7 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
               <tbody id="separatePairTbody"></tbody>
             </table>
           </div>
-          <button class="btn" id="separateUploadBtn" style="display:none">上传配对图片</button>
+          <button class="btn" id="separateUploadBtn" style="display:none">上传配对图片（先待上架）</button>
           <div class="msg" id="separateMsg"></div>
         </div>
 
@@ -211,6 +213,7 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
             <button class="btn small" id="applyBatchWmBtn">一键应用到全部</button>
             <button class="btn gray small" id="batchCodeBtn">批量生成领取码</button>
             <button class="btn gray small" id="reverseOrderBtn">一键倒序</button>
+            <button class="btn small" id="publishDraftsBtn">一键上架待上架</button>
           </div>
         </div>
 
@@ -747,11 +750,11 @@ $('uploadBtn').onclick = async () => {
   if (!currentTargetId) return; const btn = $('uploadBtn'); if (btn.disabled) return; btn.disabled = true;
   pendingFiles.forEach(item => { if (!item.pwd.trim()) item.pwd = randomPwd(); }); renderPending();
   const comboId = $('uploadComboSelect').value; const BATCH_SIZE = 3; const total = pendingFiles.length; let successCount = 0; const allErrors = [];
-  $('uploadMsg').textContent = `共 ${total} 张，系统会自动分批上传，请稍等…`; $('uploadMsg').className = 'msg';
+  $('uploadMsg').textContent = `共 ${total} 张，系统会自动分批上传，上传后先为“待上架”状态，请稍等…`; $('uploadMsg').className = 'msg';
   try {
     const queue = pendingFiles.slice(); const chunks = []; for (let i = 0; i < queue.length; i += BATCH_SIZE) chunks.push(queue.slice(i, i + BATCH_SIZE));
     for (let i = 0; i < chunks.length; i++) { $('uploadMsg').textContent = `自动分批上传中：已成功 ${successCount}/${total}，正在传第 ${i + 1}/${chunks.length} 批…`; const res = await uploadOneBatch(chunks[i], comboId, statusText => { $('uploadMsg').textContent = `自动分批上传中（已成功 ${successCount}/${total}）：${statusText}`; }); if (res.successItems.length) { successCount += res.successItems.length; pendingFiles = pendingFiles.filter(item => !res.successItems.includes(item)); renderPending(); } if (res.errors.length) allErrors.push(...res.errors); }
-    if (allErrors.length) { $('uploadMsg').textContent = `上传完成：成功 ${successCount} 张，失败 ${allErrors.length} 张。\n失败原因：\n` + allErrors.join('\n'); $('uploadMsg').className = 'msg err'; } else { $('uploadMsg').textContent = `全部上传完成，共成功 ${successCount} 张。`; $('uploadMsg').className = 'msg ok'; pendingFiles = []; $('fileInput').value = ''; renderPending(); }
+    if (allErrors.length) { $('uploadMsg').textContent = `上传完成：成功 ${successCount} 张，失败 ${allErrors.length} 张。\n失败原因：\n` + allErrors.join('\n'); $('uploadMsg').className = 'msg err'; } else { $('uploadMsg').textContent = `全部上传完成，共成功 ${successCount} 张。当前均为“待上架”，你调好水印和价格后再点“确认上架”。`; $('uploadMsg').className = 'msg ok'; pendingFiles = []; $('fileInput').value = ''; renderPending(); }
     loadImages(); loadCategories();
   } catch (e) { $('uploadMsg').textContent = '上传中断：' + e.message; $('uploadMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; }
 };
@@ -784,18 +787,8 @@ function renderPairs() {
     pairPreviewUrls.push(dUrl, cUrl);
     return `<tr>
       <td>${idx + 1}</td>
-      <td>
-        <div class="pair-cell">
-          <img class="pair-thumb" src="${dUrl}" alt="">
-          <div class="pair-name">${escapeHtml(p.displayFile.name)}</div>
-        </div>
-      </td>
-      <td>
-        <div class="pair-cell">
-          <img class="pair-thumb" src="${cUrl}" alt="">
-          <div class="pair-name">${escapeHtml(p.claimFile.name)}</div>
-        </div>
-      </td>
+      <td><div class="pair-cell"><img class="pair-thumb" src="${dUrl}" alt=""><div class="pair-name">${escapeHtml(p.displayFile.name)}</div></div></td>
+      <td><div class="pair-cell"><img class="pair-thumb" src="${cUrl}" alt=""><div class="pair-name">${escapeHtml(p.claimFile.name)}</div></div></td>
       <td><input class="pwd-input" data-pair="${idx}" value="${escapeHtml(p.pwd)}"></td>
       <td><input class="pwd-input" data-pair-price="${idx}" value="${escapeHtml(p.price || '')}" placeholder="价格"></td>
     </tr>`;
@@ -821,11 +814,11 @@ $('separateUploadBtn').onclick = async () => {
   const btn = $('separateUploadBtn'); if (btn.disabled) return; btn.disabled = true;
   pendingPairs.forEach(p => { if (!p.pwd.trim()) p.pwd = randomPwd(); }); renderPairs();
   const BATCH_SIZE = 3; const total = pendingPairs.length; let successCount = 0; const allErrors = [];
-  $('separateMsg').textContent = `共 ${total} 对，系统会自动分批上传，请稍等…`; $('separateMsg').className = 'msg';
+  $('separateMsg').textContent = `共 ${total} 对，系统会自动分批上传，上传后先为“待上架”状态，请稍等…`; $('separateMsg').className = 'msg';
   try {
     const queue = pendingPairs.slice(); const chunks = []; for (let i = 0; i < queue.length; i += BATCH_SIZE) chunks.push(queue.slice(i, i + BATCH_SIZE));
     for (let i = 0; i < chunks.length; i++) { $('separateMsg').textContent = `自动分批上传中：已成功 ${successCount}/${total}，正在传第 ${i + 1}/${chunks.length} 批…`; const res = await uploadSeparateOneBatch(chunks[i], statusText => { $('separateMsg').textContent = `自动分批上传中（已成功 ${successCount}/${total}）：${statusText}`; }); if (res.successPairs.length) { successCount += res.successPairs.length; pendingPairs = pendingPairs.filter(p => !res.successPairs.includes(p)); renderPairs(); } if (res.errors.length) allErrors.push(...res.errors); }
-    if (allErrors.length) { $('separateMsg').textContent = `上传完成：成功 ${successCount} 对，失败 ${allErrors.length} 对。\n失败原因：\n` + allErrors.join('\n'); $('separateMsg').className = 'msg err'; } else { $('separateMsg').textContent = `全部上传完成，共成功 ${successCount} 对。`; $('separateMsg').className = 'msg ok'; pendingPairs = []; $('displayFileInput').value = ''; $('claimFileInput').value = ''; renderPairs(); }
+    if (allErrors.length) { $('separateMsg').textContent = `上传完成：成功 ${successCount} 对，失败 ${allErrors.length} 对。\n失败原因：\n` + allErrors.join('\n'); $('separateMsg').className = 'msg err'; } else { $('separateMsg').textContent = `全部上传完成，共成功 ${successCount} 对。当前均为“待上架”，你调好后再点“确认上架”。`; $('separateMsg').className = 'msg ok'; pendingPairs = []; $('displayFileInput').value = ''; $('claimFileInput').value = ''; renderPairs(); }
     loadImages(); loadCategories();
   } catch (e) { $('separateMsg').textContent = '上传中断：' + e.message; $('separateMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; }
 };
@@ -846,22 +839,25 @@ async function loadImages() {
   const imgs = await api('/api/admin/categories/' + currentTargetId + '/images');
   currentImages = imgs;
   const grid = $('imgGrid');
-  grid.innerHTML = imgs.map(i => `
-    <div class="img-card" data-id="${i.id}">
+  grid.innerHTML = imgs.map(i => {
+    const statusText = i.claimed ? '已领' : (i.draft ? '待上架' : (i.enabled ? '在售' : '下架'));
+    const toggleText = i.enabled ? '下架' : (i.draft ? '确认上架' : '上架');
+    return `
+    <div class="img-card ${i.draft ? 'draft-card' : ''}" data-id="${i.id}">
       <img class="thumb" src="/api/preview/${i.id}?t=${Date.now()}" data-act="edit" data-id="${i.id}" alt="">
       <div class="body">
-        <div class="line1"><span>#${i.number}</span><span>${i.claimed ? '已领' : (i.enabled ? '在售' : '下架')}</span></div>
+        <div class="line1"><span>#${i.number}</span><span class="${i.draft ? 'draft-tag' : ''}">${statusText}</span></div>
         <div class="line2">密:${escapeHtml(i.plain_password || '')} 价:${escapeHtml(formatPrice(i.price))}</div>
         <div class="line3">已领:${i.claim_count || 0}次</div>
         <div class="btns">
           <button class="btn small" data-act="copy" data-id="${i.id}">复制</button>
           <button class="btn small gray" data-act="price" data-id="${i.id}">改价</button>
           <button class="btn small gray" data-act="wm" data-id="${i.id}">水印</button>
-          <button class="btn small gray" data-act="toggle" data-id="${i.id}">${i.enabled ? '下架' : '上架'}</button>
+          <button class="btn small ${i.enabled ? 'gray' : ''}" data-act="toggle" data-id="${i.id}">${toggleText}</button>
           <button class="btn small danger" data-act="del" data-id="${i.id}">删除</button>
         </div>
       </div>
-    </div>`).join('') || '<div style="color:#6b7280;font-size:13px;grid-column:1/-1">这个小分类还没有图片</div>';
+    </div>`; }).join('') || '<div style="color:#6b7280;font-size:13px;grid-column:1/-1">这个小分类还没有图片</div>';
   grid.querySelectorAll('[data-act]').forEach(el => { el.onclick = async e => {
     const act = el.dataset.act; const id = Number(el.dataset.id);
     if (act === 'edit') { openImgEdit(id); return; }
@@ -878,6 +874,18 @@ async function loadImages() {
   }; });
   initImgSortable();
 }
+
+// 一键上架待上架
+$('publishDraftsBtn').onclick = async () => {
+  if (!currentTargetId) return;
+  if (!confirm('确定把当前小分类所有“待上架”图片全部上架？')) return;
+  try {
+    const d = await api('/api/admin/categories/' + currentTargetId + '/publish-drafts', { method: 'POST' });
+    $('batchWmMsg').textContent = `已上架 ${d.count || 0} 张待上架图片`;
+    $('batchWmMsg').className = 'msg ok';
+    loadImages(); loadCategories();
+  } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; }
+};
 
 // 一键定价
 $('applyBatchPriceBtn').onclick = async () => {
