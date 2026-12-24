@@ -24,7 +24,6 @@ html{overflow-y:scroll;scrollbar-width:thin}
 ::-webkit-scrollbar-thumb{background:#d9cfc1;border-radius:5px}
 body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:var(--cream-bg);min-height:100vh;color:var(--ink);padding-bottom:84px}
 
-/* 输入店铺 ID 的入口页：浅奶油纯色，不放图 */
 #entryView{
   min-height:100vh;
   display:flex;
@@ -42,7 +41,6 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 .entry .btn:hover{background:#3a3a3a}
 .entry .msg{font-size:13px;color:#b44a3c;margin-top:10px;min-height:18px}
 
-/* 进入店铺后的整页：这张图做背景 */
 #shopView{
   min-height:100vh;
   background:
@@ -80,8 +78,7 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 @media (min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:14px}}
 @media (min-width:920px){.grid{grid-template-columns:repeat(4,1fr);gap:16px}}
 
-/* 分类方块：统一浅奶油，深灰字 */
-.block{border-radius:16px;min-height:120px;padding:12px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 8px 20px rgba(80,70,55,.10);transition:.22s;color:var(--ink);background:var(--c,#EFE5D8)}
+.block{border-radius:16px;min-height:120px;padding:12px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 8px 20px rgba(80,70,55,.10);transition:.22s;color:var(--ink);background:var(--c,#CFE8FF)}
 .block:hover{transform:translateY(-3px) scale(1.02)}
 .block.cover{background-size:cover;background-position:center;color:#fff}
 .block.cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,30,30,.18),rgba(30,30,30,.62))}
@@ -257,7 +254,7 @@ let cart = [];
 let pendingBuyItems = [];
 let buyMode = 'single';
 
-const CREAM_PALETTE = ['#F3E9DC','#EFE4D6','#F6EFE6','#EADFD1','#F1E7DB','#E8DCCB'];
+const CREAM_PALETTE = ['#CFE8FF','#FFD6E8','#E4D6FF','#D6F5E3','#FFF3C4','#FFE0C2'];
 function creamColor(id){ return CREAM_PALETTE[Math.abs(Number(id)||0)%CREAM_PALETTE.length]; }
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -388,7 +385,7 @@ function renderShowTop() {
   empty.style.display = 'none';
   grid.innerHTML = showTop.map(c => {
     const hasCover = !!c.cover;
-    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${creamColor(c.id)}`;
+    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || creamColor(c.id)}`;
     return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.subCount ? c.subCount + ' 个小分类' : '点击进入'}</div></div></div>`;
   }).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowParent(Number(el.dataset.id), el.dataset.name); });
@@ -410,7 +407,7 @@ function renderShowChildren() {
   if (!showChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
   if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
   empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张在售 · 点击看图</div></div></div>`).join('');
+  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张在售 · 点击看图</div></div></div>`).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowSub(Number(el.dataset.id), el.dataset.name); });
 }
 async function openShowSub(id, name) {
@@ -532,7 +529,7 @@ function renderClaimTop() {
   empty.style.display = 'none';
   grid.innerHTML = claimTop.map(c => {
     const hasCover = !!c.cover;
-    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${creamColor(c.id)}`;
+    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || creamColor(c.id)}`;
     return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击选小分类领取</div></div></div>`;
   }).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimParent(Number(el.dataset.id), el.dataset.name); });
@@ -548,56 +545,4 @@ async function openClaimParent(id, name) {
 }
 function renderClaimChildren() {
   const kw = document.getElementById('claimSearch').value.trim();
-  const list = claimChildren.filter(c => looseMatch((c.name || '') + ' ' + (c.description || ''), kw));
-  const grid = document.getElementById('claimGrid'), empty = document.getElementById('claimEmpty'); grid.className = 'grid';
-  if (!claimChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
-  if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
-  empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击输入编号密码领取</div></div></div>`).join('');
-  grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimModal(Number(el.dataset.id), el.dataset.name); });
-}
-document.getElementById('claimBackBtn').onclick = () => { if (claimParentId) loadClaimTop(); };
-document.getElementById('claimSearch').addEventListener('input', () => { if (claimParentId) renderClaimChildren(); });
-function openClaimModal(subId, subName) {
-  claimingSubId = subId;
-  document.getElementById('claimTitle').textContent = '领取图片 · ' + claimParentName + ' / ' + subName;
-  document.getElementById('claimNumberInput').value = ''; document.getElementById('claimPwdInput').value = ''; document.getElementById('claimWechatInput').value = '';
-  document.getElementById('claimMsg').textContent = ''; document.getElementById('claimModal').classList.add('show');
-}
-document.getElementById('claimCloseBtn').onclick = () => document.getElementById('claimModal').classList.remove('show');
-document.getElementById('claimDownloadBtn').onclick = async () => {
-  const number = document.getElementById('claimNumberInput').value.trim();
-  const password = document.getElementById('claimPwdInput').value;
-  const buyerWechat = document.getElementById('claimWechatInput').value.trim();
-  const msg = document.getElementById('claimMsg'); msg.className = 'msg';
-  if (!number || !password) { msg.textContent = '请填写编号和密码'; msg.className = 'msg err'; return; }
-  if (!buyerWechat) { msg.textContent = '请填写你的微信名'; msg.className = 'msg err'; return; }
-  msg.textContent = '正在验证并下载……';
-  try {
-    const r = await fetch(`/api/shop/${shopId}/download`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categoryId: claimingSubId, number: Number(number), password, buyerWechat }) });
-    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || '验证失败'); }
-    const blob = await r.blob();
-    const cd = r.headers.get('Content-Disposition') || '';
-    let fname = '图片-' + number;
-    const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i);
-    if (m) fname = decodeURIComponent(m[1].replace(/"/g, ''));
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = fname;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    msg.textContent = '下载成功，已记录领取，微信名：' + buyerWechat; msg.className = 'msg ok';
-    loadShowTop();
-  } catch (e) { msg.textContent = e.message || '编号或密码不对'; msg.className = 'msg err'; }
-};
-
-(async function init() {
-  const saved = localStorage.getItem(SHOP_KEY);
-  if (saved) {
-    document.getElementById('shopIdInput').value = saved;
-    const ok = await enterShop(saved);
-    if (ok) return;
-  }
-})();
-</script>
-</body>
-</html>
+  const list = claimChildren.filter(c => looseMatch((c.name
