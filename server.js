@@ -90,7 +90,7 @@ function saveDB(db) { fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2)); }
   } else saveDB(db);
 })();
 
-app.use(express.json({ limit: '30mb' }));
+app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'ai-image-shop-session-secret-change-me',
@@ -99,8 +99,9 @@ app.use(session({
   cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
 }));
 
-const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 20 * 1024 * 1024 } });
-const uploadSeparate = multer({ dest: UPLOAD_DIR, limits: { fileSize: 20 * 1024 * 1024 } });
+// 单张图片上限 50MB
+const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
+const uploadSeparate = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
 
 function parseCookies(str) {
   const out = {};
@@ -157,7 +158,7 @@ function saveDataUrl(dataUrl, dir) {
   const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
   if (!m) return '';
   const buf = Buffer.from(m[2], 'base64');
-  if (buf.length > 10 * 1024 * 1024) throw new Error('图片太大');
+  if (buf.length > 20 * 1024 * 1024) throw new Error('图片太大');
   const ext = m[1].toLowerCase() === 'png' ? 'png' : 'jpg';
   const key = crypto.randomUUID() + '.' + ext;
   fs.writeFileSync(path.join(dir, key), buf);
@@ -440,7 +441,7 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
       enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
-    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
+    results.push({ id: img.id, number: img.number, original_name: img.originalname, password: pwd, price });
   }
   saveDB(db);
   res.json({ ok: true, images: results });
@@ -490,7 +491,7 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
       enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
-    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
+    results.push({ id: img.id, number: img.number, original_name: img.originalname, password: pwd, price });
   }
   saveDB(db);
   res.json({ ok: true, images: results });
@@ -609,6 +610,7 @@ app.get('/api/admin/images/:id/raw', requireAdmin, (req, res) => {
   if (!img) return res.status(404).json({ error: '图片不存在' });
   const p = path.join(UPLOAD_DIR, img.file_key);
   if (!fs.existsSync(p)) return res.status(404).json({ error: '文件不存在' });
+  res.setHeader('Cache-Control', 'no-store');
   res.sendFile(p);
 });
 app.put('/api/admin/images/:id/preview', requireAdmin, (req, res) => {
@@ -783,7 +785,7 @@ app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
     .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
 });
 
-// ---- 关键：预览接口只返回展示图，不回退原图，不缓存 ----
+// 只返回展示图，不缓存，不回退原图
 app.get('/api/preview/:id', (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
