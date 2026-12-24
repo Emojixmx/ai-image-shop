@@ -173,6 +173,16 @@ function moveFile(src, dest) {
   fs.copyFileSync(src, dest);
   fs.unlinkSync(src);
 }
+// 把某个小分类剩余图片按 sort_order 重新编号 1..N
+function renumberCategory(db, catId, sellerId) {
+  const imgs = db.images
+    .filter(i => i.category_id === catId && i.seller_id === sellerId)
+    .sort((a, b) => (Number(a.sort_order) || a.number || 0) - (Number(b.sort_order) || b.number || 0));
+  imgs.forEach((img, idx) => {
+    img.sort_order = idx + 1;
+    img.number = idx + 1;
+  });
+}
 
 // ---- 卖家注册/登录 ----
 app.post('/api/admin/register', async (req, res) => {
@@ -438,7 +448,7 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
   res.json({ ok: true, images: results });
 });
 
-// ---- 排序 ----
+// ---- 排序（拖动后同时重排编号）----
 app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
   const { order } = req.body;
   if (!Array.isArray(order)) return res.status(400).json({ error: '排序数据格式不对' });
@@ -450,7 +460,29 @@ app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
   const idSet = new Set(imgs.map(i => i.id));
   const validOrder = order.map(Number).filter(id => idSet.has(id));
   if (validOrder.length !== imgs.length) return res.status(400).json({ error: '排序列表不完整' });
-  validOrder.forEach((id, idx) => { const img = db.images.find(i => i.id === id); if (img) img.sort_order = idx + 1; });
+  validOrder.forEach((id, idx) => {
+    const img = db.images.find(i => i.id === id);
+    if (img) { img.sort_order = idx + 1; img.number = idx + 1; }
+  });
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+// ---- 一键倒序（顺序倒过来并重新编号）----
+app.post('/api/admin/categories/:id/reverse', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  const imgs = db.images
+    .filter(i => i.category_id === catId && i.seller_id === sellerId)
+    .sort((a, b) => (Number(a.sort_order) || a.number || 0) - (Number(b.sort_order) || b.number || 0));
+  imgs.reverse();
+  imgs.forEach((img, idx) => {
+    img.sort_order = idx + 1;
+    img.number = idx + 1;
+  });
   saveDB(db);
   res.json({ ok: true });
 });
@@ -539,6 +571,7 @@ app.put('/api/admin/images/:id/password', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ---- 删除后自动重排编号 ----
 app.delete('/api/admin/images/:id', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -546,10 +579,12 @@ app.delete('/api/admin/images/:id', requireAdmin, (req, res) => {
   const idx = db.images.findIndex(i => i.id === id && i.seller_id === sellerId);
   if (idx === -1) return res.status(404).json({ error: '图片不存在' });
   const img = db.images[idx];
+  const catId = img.category_id;
   const p = path.join(UPLOAD_DIR, img.file_key);
   if (fs.existsSync(p)) fs.unlinkSync(p);
   if (img.preview_key) { const pp = path.join(PREVIEW_DIR, img.preview_key); if (fs.existsSync(pp)) fs.unlinkSync(pp); }
   db.images.splice(idx, 1);
+  renumberCategory(db, catId, sellerId);
   saveDB(db);
   res.json({ ok: true });
 });
