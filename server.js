@@ -14,8 +14,6 @@ const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const PREVIEW_DIR = path.join(DATA_DIR, 'previews');
 const SCREENSHOT_DIR = path.join(DATA_DIR, 'screenshots');
 const DB_PATH = path.join(DATA_DIR, 'db.json');
-const DB_BAK_PATH = DB_PATH + '.bak';
-
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 fs.mkdirSync(PREVIEW_DIR, { recursive: true });
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -48,7 +46,7 @@ function normalizeDB(db) {
     if (c.parent_id === undefined) c.parent_id = null;
     if (c.seller_id === undefined) c.seller_id = db.admins[0] ? db.admins[0].id : 1;
     if (c.cover === undefined) c.cover = '';
-    if (!c.color) c.color = '#CFE8FF';
+    if (!c.color) c.color = '#F3E9DC';
   });
   db.images.forEach(i => {
     if (i.seller_id === undefined) i.seller_id = db.admins[0] ? db.admins[0].id : 1;
@@ -64,58 +62,19 @@ function normalizeDB(db) {
   });
   return db;
 }
-function tryReadDB(filePath) {
-  if (!fs.existsSync(filePath)) return null;
-  try {
-    return normalizeDB(JSON.parse(fs.readFileSync(filePath, 'utf8')));
-  } catch (e) {
-    return null;
-  }
-}
 function loadDB() {
-  const main = tryReadDB(DB_PATH);
-  if (main) return main;
-
-  const bak = tryReadDB(DB_BAK_PATH);
-  if (bak) {
-    try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
-    console.log('[恢复] 主数据库损坏，已从 db.json.bak 恢复');
-    return bak;
-  }
-
-  if (!fs.existsSync(DB_PATH) && !fs.existsSync(DB_BAK_PATH)) {
+  if (!fs.existsSync(DB_PATH)) {
     const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
     fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2));
     return initial;
   }
-
-  throw new Error('db.json 无法解析，且没有可用备份 db.json.bak。为避免覆盖账号数据，服务停止启动。');
+  try { return normalizeDB(JSON.parse(fs.readFileSync(DB_PATH, 'utf8'))); }
+  catch (e) { return normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] }); }
 }
-function saveDB(db) {
-  const tmp = DB_PATH + '.tmp';
-  const json = JSON.stringify(db, null, 2);
-  fs.writeFileSync(tmp, json);
-  try {
-    if (fs.existsSync(DB_PATH)) {
-      try {
-        const current = fs.readFileSync(DB_PATH, 'utf8');
-        JSON.parse(current);
-        fs.copyFileSync(DB_PATH, DB_BAK_PATH);
-      } catch (e) {}
-    }
-  } catch (e) {}
-  fs.renameSync(tmp, DB_PATH);
-}
+function saveDB(db) { fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2)); }
 
 (async () => {
-  let db;
-  try {
-    db = loadDB();
-  } catch (e) {
-    console.error('[严重错误]', e.message);
-    process.exit(1);
-  }
-
+  const db = loadDB();
   if (db.admins.length === 0) {
     const username = process.env.ADMIN_USERNAME || 'admin';
     const password = process.env.ADMIN_PASSWORD || 'admin123456';
@@ -128,12 +87,10 @@ function saveDB(db) {
     });
     saveDB(db);
     console.log(`[初始化] 管理员: ${username} / ${password} / 店铺ID: ${sid}`);
-  } else {
-    saveDB(db);
-  }
+  } else saveDB(db);
 })();
 
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '30mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'ai-image-shop-session-secret-change-me',
@@ -142,9 +99,8 @@ app.use(session({
   cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
 }));
 
-// 单张图片上限 50MB
-const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
-const uploadSeparate = multer({ dest: UPLOAD_DIR, limits: { fileSize: 50 * 1024 * 1024 } });
+const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 20 * 1024 * 1024 } });
+const uploadSeparate = multer({ dest: UPLOAD_DIR, limits: { fileSize: 20 * 1024 * 1024 } });
 
 function parseCookies(str) {
   const out = {};
@@ -201,7 +157,7 @@ function saveDataUrl(dataUrl, dir) {
   const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
   if (!m) return '';
   const buf = Buffer.from(m[2], 'base64');
-  if (buf.length > 20 * 1024 * 1024) throw new Error('图片太大');
+  if (buf.length > 10 * 1024 * 1024) throw new Error('图片太大');
   const ext = m[1].toLowerCase() === 'png' ? 'png' : 'jpg';
   const key = crypto.randomUUID() + '.' + ext;
   fs.writeFileSync(path.join(dir, key), buf);
@@ -304,7 +260,7 @@ app.post('/api/admin/login', async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   const db = loadDB();
-  const admin = db.admins.find(a => a.username.toLowerCase() === username.toLowerCase());
+  const admin = db.admins.find(a => a.username === username);
   if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ error: '用户名或密码错误' });
   const token = issueToken(db, admin.id);
   saveDB(db);
@@ -404,7 +360,7 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
     seller_id: sellerId, parent_id: pid,
     name: String(name).trim(),
     description: description ? String(description).trim() : '',
-    color: color || '#CFE8FF', cover: safeCover,
+    color: color || '#F3E9DC', cover: safeCover,
     created_at: new Date().toISOString()
   };
   db.categories.push(cat);
@@ -797,7 +753,7 @@ app.get('/api/shop/:shopId/categories', (req, res) => {
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
   const topCats = db.categories.filter(c => c.seller_id === admin.id && !c.parent_id);
   res.json(topCats.map(c => ({
-    id: c.id, name: c.name, description: c.description || '', cover: c.cover || '', color: c.color || '#CFE8FF',
+    id: c.id, name: c.name, description: c.description || '', cover: c.cover || '', color: c.color || '#F3E9DC',
     subCount: db.categories.filter(x => x.parent_id === c.id && x.seller_id === admin.id).length
   })));
 });
@@ -810,7 +766,7 @@ app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
   if (!parent) return res.status(404).json({ error: '大分类不存在' });
   const children = db.categories.filter(c => c.parent_id === parentId && c.seller_id === admin.id);
   res.json(children.map(c => ({
-    id: c.id, name: c.name, description: c.description || '', color: c.color || '#CFE8FF',
+    id: c.id, name: c.name, description: c.description || '', color: c.color || '#F3E9DC',
     imageCount: db.images.filter(i => i.category_id === c.id && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold).length
   })));
 });
@@ -827,7 +783,7 @@ app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
     .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
 });
 
-// 只返回展示图，不回退原图
+// ---- 关键：预览接口只返回展示图，不回退原图，不缓存 ----
 app.get('/api/preview/:id', (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
