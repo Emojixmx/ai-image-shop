@@ -52,8 +52,9 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 .photo-card{background:#fff;border:1px solid #eceff5;border-radius:14px;overflow:hidden;cursor:pointer;transition:.2s;box-shadow:0 6px 16px rgba(0,0,0,.07)}
 .photo-card:hover{transform:translateY(-3px);box-shadow:0 12px 24px rgba(0,0,0,.12)}
 .photo-card img{width:100%;aspect-ratio:1/1;object-fit:contain;display:block;background:#f8fafc}
-.photo-card .bar{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font-size:13px;font-weight:700;color:#374151}
-.photo-card .bar span.buy{font-size:12px;color:#4f46e5;font-weight:600}
+.photo-card .bar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;font-size:12px;font-weight:700;color:#374151}
+.photo-card .price{color:#dc2626}
+.photo-card .buy{font-size:12px;color:#4f46e5;font-weight:600;white-space:nowrap}
 .empty{text-align:center;color:#9ca3af;padding:40px 10px;font-size:14px}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:16px;z-index:30}
 .modal.show{display:flex}
@@ -75,6 +76,7 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 .shot-preview{width:100%;max-height:160px;object-fit:contain;border-radius:10px;margin-top:8px;display:none;border:1px solid #e5e7eb}
 #photoViewerModal .modal-box{max-width:580px;text-align:center}
 #viewerFullImg{max-width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#f3f4f6;display:block;margin:0 auto}
+.viewer-price{font-size:16px;font-weight:800;color:#dc2626;margin:6px 0 2px}
 </style>
 </head>
 <body>
@@ -98,7 +100,6 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
     </div>
     <button class="shop-change" id="changeShopBtn">换店铺</button>
   </div>
-
   <div class="folder-wrap">
     <div class="folder-tabs">
       <button class="folder-tab active" id="tabShowcase">展示橱窗</button>
@@ -107,24 +108,14 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
     <div class="folder-body">
       <div class="folder-track" id="folderTrack">
         <div class="folder-pane">
-          <div class="search-box" id="showSearchWrap" style="display:none">
-            <input id="showSearch" type="text" placeholder="搜索小分类（边输边匹配）...">
-          </div>
-          <div id="showCrumb" class="crumb" style="display:none">
-            <button id="showBackBtn">← 返回</button>
-            <span class="title" id="showCrumbTitle"></span>
-          </div>
+          <div class="search-box" id="showSearchWrap" style="display:none"><input id="showSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
+          <div id="showCrumb" class="crumb" style="display:none"><button id="showBackBtn">← 返回</button><span class="title" id="showCrumbTitle"></span></div>
           <div id="showGrid" class="grid"></div>
           <div id="showEmpty" class="empty" style="display:none"></div>
         </div>
         <div class="folder-pane">
-          <div class="search-box" id="claimSearchWrap" style="display:none">
-            <input id="claimSearch" type="text" placeholder="搜索小分类（边输边匹配）...">
-          </div>
-          <div id="claimCrumb" class="crumb" style="display:none">
-            <button id="claimBackBtn">← 返回</button>
-            <span class="title" id="claimCrumbTitle"></span>
-          </div>
+          <div class="search-box" id="claimSearchWrap" style="display:none"><input id="claimSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
+          <div id="claimCrumb" class="crumb" style="display:none"><button id="claimBackBtn">← 返回</button><span class="title" id="claimCrumbTitle"></span></div>
           <div id="claimGrid" class="grid"></div>
           <div id="claimEmpty" class="empty" style="display:none"></div>
         </div>
@@ -133,12 +124,12 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
   </div>
 </div>
 
-<!-- 完整大图预览 -->
 <div class="modal" id="photoViewerModal">
   <div class="modal-box">
     <h2 id="viewerTitle" style="margin-bottom:8px">图片预览</h2>
     <img id="viewerFullImg" alt="">
-    <div class="row" style="margin-top:14px;justify-content:center;display:flex;gap:8px;flex-wrap:wrap">
+    <div class="viewer-price" id="viewerPrice"></div>
+    <div class="row" style="margin-top:12px;justify-content:center;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" id="viewerBuyBtn" style="width:auto;padding:10px 22px">看好了，立即购买</button>
       <button class="btn ghost" id="viewerCloseBtn" style="width:auto;padding:10px 22px;margin-top:0">关闭</button>
     </div>
@@ -149,16 +140,10 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 <div class="modal" id="buyModal">
   <div class="modal-box">
     <h2 id="buyTitle">购买图片</h2>
+    <div class="viewer-price" id="buyPrice" style="margin-bottom:10px"></div>
     <div class="qr-box" id="qrBox"></div>
-    <div class="field">
-      <label>你的付款微信名字（卖家核对用，必填）</label>
-      <input id="buyerWechatInput" type="text" placeholder="例如：小王">
-    </div>
-    <div class="field">
-      <label>上传付款截图（必填）</label>
-      <input id="shotInput" type="file" accept="image/*">
-      <img id="shotPreview" class="shot-preview" alt="">
-    </div>
+    <div class="field"><label>你的付款微信名字（卖家核对用，必填）</label><input id="buyerWechatInput" type="text" placeholder="例如：小王"></div>
+    <div class="field"><label>上传付款截图（必填）</label><input id="shotInput" type="file" accept="image/*"><img id="shotPreview" class="shot-preview" alt=""></div>
     <button class="btn" id="submitOrderBtn">提交，等卖家核验</button>
     <button class="btn ghost" id="buyCloseBtn">取消</button>
     <div class="msg" id="buyMsg"></div>
@@ -179,15 +164,18 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
 </div>
 
 <script>
-let shopInfo = null;
-let shopId = '';
+let shopInfo = null, shopId = '';
 const SHOP_KEY = 'buyer_shop_id';
 let showTop = [], showParentId = null, showParentName = '', showChildren = [], showSubId = null;
 let claimTop = [], claimParentId = null, claimParentName = '', claimChildren = [];
 let buyingImage = null, shotDataUrl = '', claimingSubId = null, viewingImage = null;
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function formatPrice(p) {
+  if (p === undefined || p === null || String(p).trim() === '') return '未定价';
+  const s = String(p).trim();
+  if (/[¥￥元]/.test(s)) return s;
+  return '¥' + s;
 }
 function looseMatch(text, query) {
   const t = String(text || '').toLowerCase().replace(/\s+/g, '');
@@ -195,28 +183,18 @@ function looseMatch(text, query) {
   if (!q) return true;
   if (t.includes(q)) return true;
   let ti = 0;
-  for (let i = 0; i < q.length; i++) {
-    ti = t.indexOf(q[i], ti);
-    if (ti === -1) return false;
-    ti++;
-  }
+  for (let i = 0; i < q.length; i++) { ti = t.indexOf(q[i], ti); if (ti === -1) return false; ti++; }
   return true;
 }
-function setAvatar(el, avatar, username) {
-  if (avatar) el.innerHTML = `<img src="${avatar}" alt="">`;
-  else el.textContent = (username || '店').slice(0, 1).toUpperCase();
-}
+function setAvatar(el, avatar, username) { if (avatar) el.innerHTML = `<img src="${avatar}" alt="">`; else el.textContent = (username || '店').slice(0, 1).toUpperCase(); }
 function copyPlain(text, btn) {
   const done = () => { const old = btn.textContent; btn.textContent = '已复制'; setTimeout(() => btn.textContent = old, 1200); };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
   else fallbackCopy(text, done);
 }
 function fallbackCopy(text, cb) {
-  const ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); } catch (e) {}
-  ta.remove(); cb();
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); cb();
 }
 
 document.getElementById('enterShopBtn').onclick = () => enterShop();
@@ -224,15 +202,13 @@ document.getElementById('shopIdInput').addEventListener('keydown', e => { if (e.
 
 async function enterShop(savedId) {
   const id = savedId || document.getElementById('shopIdInput').value.trim();
-  const msg = document.getElementById('entryMsg');
-  msg.textContent = '';
+  const msg = document.getElementById('entryMsg'); msg.textContent = '';
   if (!id) { msg.textContent = '请输入店铺 ID'; return false; }
   try {
     const r = await fetch('/api/shop/' + encodeURIComponent(id) + '/info');
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || '店铺 ID 不存在');
-    shopId = String(data.shop_id);
-    shopInfo = data;
+    shopId = String(data.shop_id); shopInfo = data;
     localStorage.setItem(SHOP_KEY, shopId);
     document.getElementById('shopIdInput').value = shopId;
     document.getElementById('entryView').style.display = 'none';
@@ -240,24 +216,17 @@ async function enterShop(savedId) {
     setAvatar(document.getElementById('shopAvatar'), data.avatar, data.username);
     document.getElementById('shopName').textContent = data.username + ' 的小铺';
     document.getElementById('shopIdText').textContent = data.shop_id;
-    loadShowTop();
-    loadClaimTop();
+    loadShowTop(); loadClaimTop();
     return true;
-  } catch (e) {
-    localStorage.removeItem(SHOP_KEY);
-    msg.textContent = e.message;
-    return false;
-  }
+  } catch (e) { localStorage.removeItem(SHOP_KEY); msg.textContent = e.message; return false; }
 }
 document.getElementById('copyShopIdBtn').onclick = e => { if (shopInfo) copyPlain(String(shopInfo.shop_id), e.target); };
 document.getElementById('changeShopBtn').onclick = () => {
   localStorage.removeItem(SHOP_KEY);
   document.getElementById('shopView').style.display = 'none';
   document.getElementById('entryView').style.display = 'block';
-  document.getElementById('shopIdInput').value = '';
-  document.getElementById('entryMsg').textContent = '';
+  document.getElementById('shopIdInput').value = ''; document.getElementById('entryMsg').textContent = '';
 };
-
 function switchTab(tab) {
   document.getElementById('tabShowcase').classList.toggle('active', tab === 'showcase');
   document.getElementById('tabClaim').classList.toggle('active', tab === 'claim');
@@ -266,7 +235,7 @@ function switchTab(tab) {
 document.getElementById('tabShowcase').onclick = () => switchTab('showcase');
 document.getElementById('tabClaim').onclick = () => switchTab('claim');
 
-// ---- 展示区 ----
+// 展示区
 async function loadShowTop() {
   showParentId = null; showParentName = ''; showSubId = null; showChildren = [];
   document.getElementById('showSearch').value = '';
@@ -274,8 +243,7 @@ async function loadShowTop() {
   document.getElementById('showCrumb').style.display = 'none';
   document.getElementById('showGrid').className = 'grid';
   const r = await fetch('/api/shop/' + shopId + '/categories');
-  showTop = await r.json();
-  renderShowTop();
+  showTop = await r.json(); renderShowTop();
 }
 function renderShowTop() {
   const grid = document.getElementById('showGrid'), empty = document.getElementById('showEmpty');
@@ -284,9 +252,7 @@ function renderShowTop() {
   grid.innerHTML = showTop.map(c => {
     const hasCover = !!c.cover;
     const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || '#6366f1'}`;
-    return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
-      <div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.subCount ? c.subCount + ' 个小分类' : '点击进入'}</div></div>
-    </div>`;
+    return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.subCount ? c.subCount + ' 个小分类' : '点击进入'}</div></div></div>`;
   }).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowParent(Number(el.dataset.id), el.dataset.name); });
 }
@@ -298,8 +264,7 @@ async function openShowParent(id, name) {
   document.getElementById('showCrumbTitle').textContent = name;
   document.getElementById('showGrid').className = 'grid';
   const r = await fetch(`/api/shop/${shopId}/categories/${id}/children`);
-  showChildren = await r.json();
-  renderShowChildren();
+  showChildren = await r.json(); renderShowChildren();
 }
 function renderShowChildren() {
   const kw = document.getElementById('showSearch').value.trim();
@@ -309,10 +274,7 @@ function renderShowChildren() {
   if (!showChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
   if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
   empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `
-    <div class="block color" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
-      <div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张在售 · 点击看图</div></div>
-    </div>`).join('');
+  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张在售 · 点击看图</div></div></div>`).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowSub(Number(el.dataset.id), el.dataset.name); });
 }
 async function openShowSub(id, name) {
@@ -327,12 +289,15 @@ async function openShowSub(id, name) {
   if (!imgs.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个小分类暂时没有在售图片'; return; }
   empty.style.display = 'none';
   grid.innerHTML = imgs.map(i => `
-    <div class="photo-card" data-id="${i.id}" data-number="${i.number}" data-url="${i.preview_url}">
+    <div class="photo-card" data-id="${i.id}" data-number="${i.number}" data-url="${i.preview_url}" data-price="${escapeHtml(i.price || '')}">
       <img src="${i.preview_url}" loading="lazy" alt="">
-      <div class="bar"><span>编号 ${i.number}</span><span class="buy">点我看大图 →</span></div>
+      <div class="bar">
+        <span>#${i.number} <span class="price">${escapeHtml(formatPrice(i.price))}</span></span>
+        <span class="buy">看大图 →</span>
+      </div>
     </div>`).join('');
   grid.querySelectorAll('.photo-card').forEach(el => {
-    el.onclick = () => openPhotoViewer(Number(el.dataset.id), Number(el.dataset.number), el.dataset.url);
+    el.onclick = () => openPhotoViewer(Number(el.dataset.id), Number(el.dataset.number), el.dataset.url, el.dataset.price);
   });
 }
 document.getElementById('showBackBtn').onclick = () => {
@@ -342,42 +307,35 @@ document.getElementById('showBackBtn').onclick = () => {
     document.getElementById('showGrid').className = 'grid';
     document.getElementById('showCrumbTitle').textContent = showParentName;
     renderShowChildren();
-  } else {
-    loadShowTop();
-  }
+  } else loadShowTop();
 };
-document.getElementById('showSearch').addEventListener('input', () => {
-  if (showParentId && !showSubId) renderShowChildren();
-});
+document.getElementById('showSearch').addEventListener('input', () => { if (showParentId && !showSubId) renderShowChildren(); });
 
-// 完整大图预览
-function openPhotoViewer(id, number, url) {
-  viewingImage = { id, number };
+function openPhotoViewer(id, number, url, price) {
+  viewingImage = { id, number, price };
   document.getElementById('viewerTitle').textContent = '图片编号 #' + number;
   document.getElementById('viewerFullImg').src = url;
+  document.getElementById('viewerPrice').textContent = '价格：' + formatPrice(price);
   document.getElementById('photoViewerModal').classList.add('show');
 }
 document.getElementById('viewerCloseBtn').onclick = () => document.getElementById('photoViewerModal').classList.remove('show');
 document.getElementById('viewerBuyBtn').onclick = () => {
   document.getElementById('photoViewerModal').classList.remove('show');
-  if (viewingImage) openBuyModal(viewingImage.id, viewingImage.number);
+  if (viewingImage) openBuyModal(viewingImage.id, viewingImage.number, viewingImage.price);
 };
 
-// 购买
-function openBuyModal(imageId, number) {
-  buyingImage = { id: imageId, number };
+function openBuyModal(imageId, number, price) {
+  buyingImage = { id: imageId, number, price };
   shotDataUrl = '';
   document.getElementById('buyTitle').textContent = '购买图片 · 编号 ' + number;
+  document.getElementById('buyPrice').textContent = '价格：' + formatPrice(price);
   document.getElementById('buyerWechatInput').value = '';
   document.getElementById('shotInput').value = '';
   document.getElementById('shotPreview').style.display = 'none';
   document.getElementById('buyMsg').textContent = '';
   const qrBox = document.getElementById('qrBox');
-  if (shopInfo && shopInfo.payment_qr) {
-    qrBox.innerHTML = `<div style="font-size:13px;color:#6b7280;margin-bottom:6px">卖家收款码</div><img src="${shopInfo.payment_qr}" alt="收款码">`;
-  } else {
-    qrBox.innerHTML = `<div style="font-size:13px;color:#dc2626">卖家暂未上传收款码，请联系卖家</div>`;
-  }
+  if (shopInfo && shopInfo.payment_qr) qrBox.innerHTML = `<div style="font-size:13px;color:#6b7280;margin-bottom:6px">卖家收款码</div><img src="${shopInfo.payment_qr}" alt="收款码">`;
+  else qrBox.innerHTML = `<div style="font-size:13px;color:#dc2626">卖家暂未上传收款码，请联系卖家</div>`;
   document.getElementById('buyModal').classList.add('show');
 }
 document.getElementById('buyCloseBtn').onclick = () => document.getElementById('buyModal').classList.remove('show');
@@ -387,11 +345,9 @@ function compressShot(file) {
     reader.onload = e => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 600;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const maxDim = 600, scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
         c.getContext('2d').drawImage(img, 0, 0, w, h);
         resolve(c.toDataURL('image/jpeg', 0.78));
       };
@@ -401,16 +357,13 @@ function compressShot(file) {
   });
 }
 document.getElementById('shotInput').onchange = async () => {
-  const f = document.getElementById('shotInput').files[0];
-  if (!f) return;
+  const f = document.getElementById('shotInput').files[0]; if (!f) return;
   shotDataUrl = await compressShot(f);
-  const pv = document.getElementById('shotPreview');
-  pv.src = shotDataUrl; pv.style.display = 'block';
+  const pv = document.getElementById('shotPreview'); pv.src = shotDataUrl; pv.style.display = 'block';
 };
 document.getElementById('submitOrderBtn').onclick = async () => {
   const buyerWechat = document.getElementById('buyerWechatInput').value.trim();
-  const msg = document.getElementById('buyMsg');
-  msg.className = 'msg';
+  const msg = document.getElementById('buyMsg'); msg.className = 'msg';
   if (!buyerWechat) { msg.textContent = '请填写付款微信名字'; msg.className = 'msg err'; return; }
   if (!shotDataUrl) { msg.textContent = '请上传付款截图'; msg.className = 'msg err'; return; }
   msg.textContent = '正在提交……';
@@ -421,21 +374,19 @@ document.getElementById('submitOrderBtn').onclick = async () => {
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || '提交失败');
-    msg.textContent = '已提交，等卖家核对收款后把编号和密码发给你';
-    msg.className = 'msg ok';
+    msg.textContent = '已提交，等卖家核对收款后把编号和密码发给你'; msg.className = 'msg ok';
     setTimeout(() => document.getElementById('buyModal').classList.remove('show'), 1400);
   } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
 };
 
-// ---- 领取区 ----
+// 领取区
 async function loadClaimTop() {
   claimParentId = null; claimParentName = ''; claimChildren = [];
   document.getElementById('claimSearch').value = '';
   document.getElementById('claimSearchWrap').style.display = 'none';
   document.getElementById('claimCrumb').style.display = 'none';
   const r = await fetch('/api/shop/' + shopId + '/categories');
-  claimTop = await r.json();
-  renderClaimTop();
+  claimTop = await r.json(); renderClaimTop();
 }
 function renderClaimTop() {
   const grid = document.getElementById('claimGrid'), empty = document.getElementById('claimEmpty');
@@ -445,9 +396,7 @@ function renderClaimTop() {
   grid.innerHTML = claimTop.map(c => {
     const hasCover = !!c.cover;
     const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || '#6366f1'}`;
-    return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
-      <div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击选小分类领取</div></div>
-    </div>`;
+    return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击选小分类领取</div></div></div>`;
   }).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimParent(Number(el.dataset.id), el.dataset.name); });
 }
@@ -458,8 +407,7 @@ async function openClaimParent(id, name) {
   document.getElementById('claimCrumb').style.display = 'flex';
   document.getElementById('claimCrumbTitle').textContent = name;
   const r = await fetch(`/api/shop/${shopId}/categories/${id}/children`);
-  claimChildren = await r.json();
-  renderClaimChildren();
+  claimChildren = await r.json(); renderClaimChildren();
 }
 function renderClaimChildren() {
   const kw = document.getElementById('claimSearch').value.trim();
@@ -469,23 +417,15 @@ function renderClaimChildren() {
   if (!claimChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
   if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
   empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `
-    <div class="block color" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}">
-      <div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击输入编号密码领取</div></div>
-    </div>`).join('');
+  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || '#6366f1'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击输入编号密码领取</div></div></div>`).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimModal(Number(el.dataset.id), el.dataset.name); });
 }
-document.getElementById('claimBackBtn').onclick = () => {
-  if (claimParentId) loadClaimTop();
-};
-document.getElementById('claimSearch').addEventListener('input', () => {
-  if (claimParentId) renderClaimChildren();
-});
+document.getElementById('claimBackBtn').onclick = () => { if (claimParentId) loadClaimTop(); };
+document.getElementById('claimSearch').addEventListener('input', () => { if (claimParentId) renderClaimChildren(); });
 function openClaimModal(subId, subName) {
   claimingSubId = subId;
   document.getElementById('claimTitle').textContent = '领取图片 · ' + claimParentName + ' / ' + subName;
-  document.getElementById('claimNumberInput').value = '';
-  document.getElementById('claimPwdInput').value = '';
+  document.getElementById('claimNumberInput').value = ''; document.getElementById('claimPwdInput').value = '';
   document.getElementById('claimMsg').textContent = '';
   document.getElementById('claimModal').classList.add('show');
 }
@@ -493,8 +433,7 @@ document.getElementById('claimCloseBtn').onclick = () => document.getElementById
 document.getElementById('claimDownloadBtn').onclick = async () => {
   const number = document.getElementById('claimNumberInput').value.trim();
   const password = document.getElementById('claimPwdInput').value;
-  const msg = document.getElementById('claimMsg');
-  msg.className = 'msg';
+  const msg = document.getElementById('claimMsg'); msg.className = 'msg';
   if (!number || !password) { msg.textContent = '请填写编号和密码'; msg.className = 'msg err'; return; }
   msg.textContent = '正在验证并下载……';
   try {
@@ -502,22 +441,17 @@ document.getElementById('claimDownloadBtn').onclick = async () => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ categoryId: claimingSubId, number: Number(number), password })
     });
-    if (!r.ok) {
-      const e = await r.json().catch(() => ({}));
-      throw new Error(e.error || '验证失败');
-    }
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || '验证失败'); }
     const blob = await r.blob();
     const cd = r.headers.get('Content-Disposition') || '';
     let fname = '图片-' + number;
     const m = cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i);
     if (m) fname = decodeURIComponent(m[1].replace(/"/g, ''));
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = fname;
+    const a = document.createElement('a'); a.href = url; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    msg.textContent = '下载成功，该图已自动下架并标记领取';
-    msg.className = 'msg ok';
+    msg.textContent = '下载成功，该图已自动下架并标记领取'; msg.className = 'msg ok';
     loadShowTop();
   } catch (e) { msg.textContent = e.message || '编号或密码不对'; msg.className = 'msg err'; }
 };
