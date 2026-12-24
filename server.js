@@ -29,7 +29,6 @@ ensureDir(PREVIEW_DIR);
 ensureDir(SCREENSHOT_DIR);
 ensureDir(WATERMARK_DIR);
 
-// 尝试修复 Railway 存储卷权限
 try {
   execSync(`chmod -R 777 "${DATA_DIR}"`, { stdio: 'ignore' });
   console.log('[权限] 已尝试放开数据目录权限:', DATA_DIR);
@@ -37,7 +36,6 @@ try {
   console.log('[权限] chmod 跳过:', e.message);
 }
 
-// 启动时自检写入
 try {
   const testFile = path.join(UPLOAD_DIR, '.write-test-' + Date.now());
   fs.writeFileSync(testFile, 'ok');
@@ -160,7 +158,69 @@ function saveDB(db) {
   }
 }
 
-// 同步启动初始化，绝不异步崩溃
+// 启动时自动清理不属于当前数据库的旧文件、失败上传缓存
+function cleanupOrphanFiles(db) {
+  try {
+    const validUploads = new Set(db.images.map(i => i.file_key).filter(Boolean));
+    const validPreviews = new Set(db.images.map(i => i.preview_key).filter(Boolean));
+    const validShots = new Set(db.orders.map(o => o.screenshot_key).filter(Boolean));
+    const validWmFiles = new Set();
+
+    (db.admins || []).forEach(a => {
+      (a.watermarks || []).forEach(w => {
+        if (w && w.url) {
+          const m = String(w.url).match(/\/api\/watermark\/(.+)$/);
+          if (m) validWmFiles.add(path.basename(m[1]));
+        }
+      });
+    });
+
+    function cleanDir(dir, validSet) {
+      if (!fs.existsSync(dir)) return 0;
+      let count = 0;
+      let names = [];
+      try { names = fs.readdirSync(dir); } catch (e) { return 0; }
+      for (const name of names) {
+        if (!validSet.has(name)) {
+          try {
+            const p = path.join(dir, name);
+            const st = fs.statSync(p);
+            if (st.isFile()) {
+              fs.unlinkSync(p);
+              count++;
+            }
+          } catch (e) {}
+        }
+      }
+      return count;
+    }
+
+    let removed = 0;
+    removed += cleanDir(UPLOAD_DIR, validUploads);
+    removed += cleanDir(PREVIEW_DIR, validPreviews);
+    removed += cleanDir(SCREENSHOT_DIR, validShots);
+    removed += cleanDir(WATERMARK_DIR, validWmFiles);
+
+    try {
+      if (fs.existsSync(DATA_DIR)) {
+        for (const name of fs.readdirSync(DATA_DIR)) {
+          if (name.endsWith('.tmp') || name.includes('.corrupt-')) {
+            try {
+              fs.unlinkSync(path.join(DATA_DIR, name));
+              removed++;
+            } catch (e) {}
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (removed > 0) console.log(`[自动清理] 已删除 ${removed} 个遗留/临时文件`);
+    else console.log('[自动清理] 没有发现多余文件');
+  } catch (e) {
+    console.error('[自动清理异常]', e.message);
+  }
+}
+
 try {
   const db = loadDB();
   if (db.admins.length === 0) {
@@ -178,11 +238,10 @@ try {
       password_hash: bcrypt.hashSync(password, 10),
       created_at: new Date().toISOString()
     });
-    saveDB(db);
     console.log(`[初始化] 管理员: ${username} / ${password} / 店铺ID: ${sid}`);
-  } else {
-    saveDB(db);
   }
+  cleanupOrphanFiles(db);
+  saveDB(db);
 } catch (e) {
   console.error('[启动初始化异常]', e.message);
 }
@@ -196,7 +255,6 @@ app.use(session({
   cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
 }));
 
-// 单张图片上限 100MB
 const upload = multer({ dest: UPLOAD_DIR, limits: { fileSize: 100 * 1024 * 1024 } });
 const uploadSeparate = multer({ dest: UPLOAD_DIR, limits: { fileSize: 100 * 1024 * 1024 } });
 
@@ -983,7 +1041,6 @@ app.get('/api/preview/:id', (req, res) => {
   res.sendFile(p);
 });
 
-app.post('/api/shop/:shopId/orders', requireAdmin, (req, res) => {});
 app.post('/api/shop/:shopId/orders', asyncHandler(async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -1056,7 +1113,6 @@ app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html'))
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
-// 全局错误捕获：Multer 错误、权限错误、文件错误都会返回 JSON，不再只显示 HTTP 500
 app.use((err, req, res, next) => {
   console.error('[请求错误]', req.method, req.path, err);
   if (res.headersSent) return next(err);
