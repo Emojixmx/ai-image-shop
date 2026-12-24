@@ -205,6 +205,7 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
             <select id="batchComboSelect" style="max-width:160px;padding:5px 8px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px"></select>
             <button class="btn small" id="applyBatchWmBtn">一键应用到全部</button>
             <button class="btn gray small" id="batchCodeBtn">批量生成领取码</button>
+            <button class="btn gray small" id="reverseOrderBtn">一键倒序</button>
           </div>
         </div>
 
@@ -837,7 +838,7 @@ async function loadImages() {
     }
     else if (act === 'wm') { openImgEdit(id); }
     else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); loadCategories(); }
-    else if (act === 'del') { if (!confirm('确定删除这张图？')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); loadImages(); loadCategories(); }
+    else if (act === 'del') { if (!confirm('确定删除这张图？删除后本分类编号会自动重新从 1 排列。')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); loadImages(); loadCategories(); }
   }; });
   initImgSortable();
 }
@@ -852,6 +853,21 @@ $('applyBatchPriceBtn').onclick = async () => {
     $('batchWmMsg').textContent = '已一键定价：' + (price || '未定价'); $('batchWmMsg').className = 'msg ok';
     loadImages();
   } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; }
+};
+
+// 一键倒序
+$('reverseOrderBtn').onclick = async () => {
+  if (!currentTargetId) return;
+  if (!confirm('确定把当前小分类图片顺序倒过来？倒序后编号会重新从 1 开始排列。')) return;
+  try {
+    await api('/api/admin/categories/' + currentTargetId + '/reverse', { method: 'POST' });
+    await loadImages();
+    $('batchWmMsg').textContent = '已一键倒序并重排编号';
+    $('batchWmMsg').className = 'msg ok';
+  } catch (e) {
+    $('batchWmMsg').textContent = e.message;
+    $('batchWmMsg').className = 'msg err';
+  }
 };
 
 // 单图编辑
