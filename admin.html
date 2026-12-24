@@ -93,13 +93,16 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 #cropCanvas{width:220px;height:220px;border-radius:12px;background:#111827;touch-action:none;cursor:grab}
 .crop-range{width:100%;margin:6px 0 10px}
 
-/* 手机端 3 列紧凑图片卡片 + 拖动手柄 */
+/* 手机端 3 列紧凑图片卡片 + 拖动手柄 + 多选框 */
 .img-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
 @media (min-width:620px){.img-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}}
 .img-card{position:relative;border:1px solid #e5e7eb;border-radius:8px;background:#fff;overflow:hidden;min-width:0}
 .img-card.draft-card{border-color:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.12)}
+.img-card.selected-card{border-color:#6366f1;box-shadow:0 0 0 2px rgba(99,102,241,.28)}
 .drag-handle{position:absolute;top:2px;left:2px;z-index:2;background:rgba(17,24,39,.55);color:#fff;font-size:12px;line-height:1;padding:3px 4px;border-radius:4px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .drag-handle:active{cursor:grabbing;background:#6366f1}
+.sel-box{position:absolute;top:2px;right:2px;z-index:3;background:rgba(255,255,255,.9);border-radius:4px;padding:2px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.sel-box input{width:14px;height:14px;cursor:pointer;accent-color:#6366f1}
 .img-card .thumb{width:100%;height:68px;object-fit:cover;background:#f3f4f6;display:block}
 @media (min-width:620px){.img-card .thumb{height:110px;object-fit:contain}}
 .img-card .body{padding:3px}
@@ -222,6 +225,11 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 
         <div class="sub-title" style="margin-top:12px">
           <span>本小分类图片（按住左上角⋮⋮拖动排序）</span>
+        </div>
+
+        <div class="toolbar">
+          <button class="btn gray small" id="selectAllBtn">全选</button>
+          <button class="btn danger small" id="batchDeleteBtn" disabled>批量删除</button>
         </div>
 
         <div class="toolbar">
@@ -367,6 +375,7 @@ const wmImgCache = {};
 let imgSortable = null;
 let currentRawImgForEdit = null, tempWmItems = [], tempWmSelectedIdx = 0, tempWmDrag = null;
 let pairPreviewUrls = [];
+let selectedImgIds = new Set();
 
 const BLEND_MODES = [
   { value: 'source-over', label: '正常' }, { value: 'multiply', label: '正片叠底' }, { value: 'screen', label: '滤色' }, { value: 'overlay', label: '叠加' },
@@ -747,7 +756,7 @@ $('saveEditCatBtn').onclick = async () => {
 document.querySelectorAll('input[name=uploadMode]').forEach(r => { r.onchange = () => { const mode = document.querySelector('input[name=uploadMode]:checked').value; $('sameUploadArea').style.display = mode === 'same' ? 'block' : 'none'; $('separateUploadArea').style.display = mode === 'separate' ? 'block' : 'none'; }; });
 
 // 同时上传
-function selectSub(id, name) { currentTargetId = id; currentTargetName = name; $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`; $('imgSection').style.display = 'block'; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); renderSubs(); loadImages(); }
+function selectSub(id, name) { currentTargetId = id; currentTargetName = name; selectedImgIds.clear(); $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`; $('imgSection').style.display = 'block'; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); renderSubs(); loadImages(); }
 $('fileInput').onchange = () => { if (!currentTargetId) { alert('请先点选一个小分类'); $('fileInput').value = ''; return; } const files = Array.from($('fileInput').files).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })); pendingFiles = files.map(f => ({ file: f, pwd: randomPwd(), price: '' })); renderPending(); };
 function renderPending() { const table = $('pendingTable'), btn = $('uploadBtn'), randomBtn = $('randomPwdBtn'); if (!pendingFiles.length) { table.style.display = 'none'; btn.style.display = 'none'; randomBtn.style.display = 'none'; $('pendingTbody').innerHTML = ''; return; } table.style.display = 'table'; btn.style.display = 'inline-block'; randomBtn.style.display = 'inline-block'; $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `<tr><td>待定 ${idx + 1}</td><td>${escapeHtml(item.file.name)}</td><td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td><td><input class="pwd-input" data-price-idx="${idx}" value="${escapeHtml(item.price)}" placeholder="价格"></td></tr>`).join(''); $('pendingTbody').querySelectorAll('input[data-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; }; }); $('pendingTbody').querySelectorAll('input[data-price-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.priceIdx)].price = e.target.value; }; }); }
 $('randomPwdBtn').onclick = () => { pendingFiles.forEach(item => item.pwd = randomPwd()); renderPending(); };
@@ -856,18 +865,81 @@ function initImgSortable() {
     });
   }
 }
+
+// 多选与批量删除
+function updateBatchDeleteUI() {
+  const count = selectedImgIds.size;
+  const total = currentImages.length;
+  const btn = $('batchDeleteBtn');
+  if (btn) {
+    btn.disabled = count === 0;
+    btn.textContent = count ? `批量删除(${count})` : '批量删除';
+  }
+  const allBtn = $('selectAllBtn');
+  if (allBtn) {
+    allBtn.textContent = (total > 0 && count === total) ? '取消全选' : '全选';
+  }
+}
+$('selectAllBtn').onclick = () => {
+  if (!currentImages.length) return;
+  if (selectedImgIds.size === currentImages.length) selectedImgIds.clear();
+  else currentImages.forEach(i => selectedImgIds.add(i.id));
+  $('imgGrid').querySelectorAll('.img-card').forEach(card => {
+    const id = Number(card.dataset.id);
+    const cb = card.querySelector('.img-sel-cb');
+    const sel = selectedImgIds.has(id);
+    if (cb) cb.checked = sel;
+    card.classList.toggle('selected-card', sel);
+  });
+  updateBatchDeleteUI();
+};
+$('batchDeleteBtn').onclick = async () => {
+  if (!selectedImgIds.size) return;
+  const total = selectedImgIds.size;
+  if (!confirm(`确定删除选中的 ${total} 张图片吗？删除后剩余图片编号会自动重排。`)) return;
+  const btn = $('batchDeleteBtn');
+  btn.disabled = true;
+  let done = 0;
+  $('batchWmMsg').textContent = `正在删除 0/${total}…`;
+  $('batchWmMsg').className = 'msg';
+  try {
+    const ids = Array.from(selectedImgIds);
+    for (const id of ids) {
+      await api('/api/admin/images/' + id, { method: 'DELETE' });
+      selectedImgIds.delete(id);
+      done++;
+      $('batchWmMsg').textContent = `正在删除 ${done}/${total}…`;
+    }
+    $('batchWmMsg').textContent = `已删除 ${done} 张图片，编号已重排`;
+    $('batchWmMsg').className = 'msg ok';
+    await loadImages();
+    await loadCategories();
+  } catch (e) {
+    $('batchWmMsg').textContent = '批量删除中断：' + e.message;
+    $('batchWmMsg').className = 'msg err';
+    await loadImages();
+    await loadCategories();
+  } finally {
+    updateBatchDeleteUI();
+  }
+};
+
 async function loadImages() {
-  if (!currentTargetId) { $('imgGrid').innerHTML = ''; return; }
+  if (!currentTargetId) { currentImages = []; selectedImgIds.clear(); $('imgGrid').innerHTML = ''; updateBatchDeleteUI(); return; }
   const imgs = await api('/api/admin/categories/' + currentTargetId + '/images');
   currentImages = imgs;
+  const validIds = new Set(imgs.map(i => i.id));
+  Array.from(selectedImgIds).forEach(id => { if (!validIds.has(id)) selectedImgIds.delete(id); });
   const grid = $('imgGrid');
   grid.innerHTML = imgs.map(i => {
     const statusText = i.claimed ? '已领' : (i.draft ? '待上架' : (i.enabled ? '在售' : '下架'));
     const toggleText = i.enabled ? '下架' : '上架';
     const toggleClass = i.enabled ? 'gray' : (i.draft ? 'green' : 'gray');
+    const isSel = selectedImgIds.has(i.id);
     return `
-    <div class="img-card ${i.draft ? 'draft-card' : ''}" data-id="${i.id}">
+    <div class="img-card ${i.draft ? 'draft-card' : ''} ${isSel ? 'selected-card' : ''}" data-id="${i.id}">
       <div class="drag-handle" title="按住拖动排序">⋮⋮</div>
+      <label class="sel-box" title="多选"><input type="checkbox" class="img-sel-cb" data-id="${i.id}" ${isSel ? 'checked' : ''}></label>
       <img class="thumb" src="/api/preview/${i.id}?t=${Date.now()}" data-act="edit" data-id="${i.id}" alt="">
       <div class="body">
         <div class="line1"><span>#${i.number}</span><span class="${i.draft ? 'draft-tag' : ''}">${statusText}</span></div>
@@ -882,6 +954,17 @@ async function loadImages() {
         </div>
       </div>
     </div>`; }).join('') || '<div style="color:#6b7280;font-size:12px;grid-column:1/-1">这个小分类还没有图片</div>';
+  grid.querySelectorAll('.img-sel-cb').forEach(cb => {
+    cb.onchange = e => {
+      e.stopPropagation();
+      const id = Number(cb.dataset.id);
+      if (cb.checked) selectedImgIds.add(id); else selectedImgIds.delete(id);
+      const card = cb.closest('.img-card');
+      if (card) card.classList.toggle('selected-card', cb.checked);
+      updateBatchDeleteUI();
+    };
+  });
+  grid.querySelectorAll('.sel-box').forEach(box => { box.onclick = e => e.stopPropagation(); });
   grid.querySelectorAll('[data-act]').forEach(el => { el.onclick = async e => {
     const act = el.dataset.act; const id = Number(el.dataset.id);
     if (act === 'edit') { openImgEdit(id); return; }
@@ -894,8 +977,9 @@ async function loadImages() {
     }
     else if (act === 'wm') { openImgEdit(id); }
     else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); loadCategories(); }
-    else if (act === 'del') { if (!confirm('确定删除这张图？删除后编号会自动重排。')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); loadImages(); loadCategories(); }
+    else if (act === 'del') { if (!confirm('确定删除这张图？删除后编号会自动重排。')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); selectedImgIds.delete(id); loadImages(); loadCategories(); }
   }; });
+  updateBatchDeleteUI();
   initImgSortable();
 }
 
