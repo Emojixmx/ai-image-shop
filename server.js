@@ -17,10 +17,11 @@ const WATERMARK_DIR = path.join(DATA_DIR, 'watermarks');
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const DB_BAK_PATH = DB_PATH + '.bak';
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-fs.mkdirSync(PREVIEW_DIR, { recursive: true });
-fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-fs.mkdirSync(WATERMARK_DIR, { recursive: true });
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) {}
+try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) {}
+try { fs.mkdirSync(PREVIEW_DIR, { recursive: true }); } catch (e) {}
+try { fs.mkdirSync(SCREENSHOT_DIR, { recursive: true }); } catch (e) {}
+try { fs.mkdirSync(WATERMARK_DIR, { recursive: true }); } catch (e) {}
 
 function genShopId(usedSet) {
   for (let i = 0; i < 200; i++) {
@@ -29,6 +30,7 @@ function genShopId(usedSet) {
   }
   return String(Date.now()).slice(-6);
 }
+
 function normalizeDB(db) {
   if (!Array.isArray(db.admins)) db.admins = [];
   if (!Array.isArray(db.categories)) db.categories = [];
@@ -36,6 +38,7 @@ function normalizeDB(db) {
   if (!Array.isArray(db.orders)) db.orders = [];
   if (!Array.isArray(db.tokens)) db.tokens = [];
   if (!Array.isArray(db.claims)) db.claims = [];
+
   const used = new Set();
   db.admins.forEach((a, idx) => {
     if (!a.id) a.id = idx + 1;
@@ -46,12 +49,14 @@ function normalizeDB(db) {
     if (!a.shop_id || used.has(String(a.shop_id))) a.shop_id = genShopId(used);
     used.add(String(a.shop_id));
   });
+
   db.categories.forEach(c => {
     if (c.parent_id === undefined) c.parent_id = null;
     if (c.seller_id === undefined) c.seller_id = db.admins[0] ? db.admins[0].id : 1;
     if (c.cover === undefined) c.cover = '';
     if (!c.color) c.color = '#CFE8FF';
   });
+
   db.images.forEach(i => {
     if (i.seller_id === undefined) i.seller_id = db.admins[0] ? db.admins[0].id : 1;
     if (i.preview_key === undefined) i.preview_key = '';
@@ -64,58 +69,89 @@ function normalizeDB(db) {
     if (i.sort_order === undefined) i.sort_order = i.number || i.id || 0;
     if (i.price === undefined) i.price = '';
   });
+
   return db;
 }
+
 function tryReadDB(filePath) {
   if (!fs.existsSync(filePath)) return null;
-  try { return normalizeDB(JSON.parse(fs.readFileSync(filePath, 'utf8'))); }
-  catch (e) { return null; }
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8');
+    if (!raw || !raw.trim()) return null;
+    return normalizeDB(JSON.parse(raw));
+  } catch (e) {
+    return null;
+  }
 }
+
 function loadDB() {
   const main = tryReadDB(DB_PATH);
   if (main) return main;
+
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
     console.log('[恢复] 主数据库损坏，已从 db.json.bak 恢复');
     return bak;
   }
-  if (!fs.existsSync(DB_PATH) && !fs.existsSync(DB_BAK_PATH)) {
-    const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
-    fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2));
-    return initial;
-  }
-  throw new Error('db.json 无法解析，且没有可用备份 db.json.bak。为避免覆盖账号数据，服务停止启动。');
-}
-function saveDB(db) {
-  const tmp = DB_PATH + '.tmp';
-  const json = JSON.stringify(db, null, 2);
-  fs.writeFileSync(tmp, json);
+
   try {
     if (fs.existsSync(DB_PATH)) {
-      try {
-        const current = fs.readFileSync(DB_PATH, 'utf8');
-        JSON.parse(current);
-        fs.copyFileSync(DB_PATH, DB_BAK_PATH);
-      } catch (e) {}
+      const corruptPath = DB_PATH + '.corrupt-' + Date.now();
+      fs.renameSync(DB_PATH, corruptPath);
+      console.error('[警告] db.json 无法解析，已改名保留为：' + corruptPath);
     }
   } catch (e) {}
-  fs.renameSync(tmp, DB_PATH);
+
+  const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
+  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2)); } catch (e) {}
+  return initial;
 }
 
-(async () => {
-  let db;
-  try { db = loadDB(); }
-  catch (e) { console.error('[严重错误]', e.message); process.exit(1); }
+function saveDB(db) {
+  try {
+    const json = JSON.stringify(db, null, 2);
 
+    try {
+      if (fs.existsSync(DB_PATH)) {
+        const current = fs.readFileSync(DB_PATH, 'utf8');
+        if (current && current.trim()) {
+          JSON.parse(current);
+          fs.writeFileSync(DB_BAK_PATH, current);
+        }
+      }
+    } catch (e) {}
+
+    try {
+      const tmp = DB_PATH + '.tmp';
+      fs.writeFileSync(tmp, json);
+      fs.renameSync(tmp, DB_PATH);
+    } catch (e) {
+      try { fs.writeFileSync(DB_PATH, json); } catch (e2) {
+        console.error('[saveDB 失败]', e2.message);
+      }
+    }
+  } catch (e) {
+    console.error('[saveDB 异常]', e.message);
+  }
+}
+
+// 同步启动初始化，绝不异步崩溃
+try {
+  const db = loadDB();
   if (db.admins.length === 0) {
     const username = process.env.ADMIN_USERNAME || 'admin';
     const password = process.env.ADMIN_PASSWORD || 'admin123456';
     const sid = genShopId(new Set());
     db.admins.push({
-      id: 1, username, shop_id: sid, avatar: '', payment_qr: '',
-      watermarks: [], watermark_combos: [],
-      password_hash: await bcrypt.hash(password, 10),
+      id: 1,
+      username,
+      shop_id: sid,
+      avatar: '',
+      payment_qr: '',
+      watermarks: [],
+      watermark_combos: [],
+      password_hash: bcrypt.hashSync(password, 10),
       created_at: new Date().toISOString()
     });
     saveDB(db);
@@ -123,7 +159,9 @@ function saveDB(db) {
   } else {
     saveDB(db);
   }
-})();
+} catch (e) {
+  console.error('[启动初始化异常]', e.message);
+}
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -145,12 +183,14 @@ function parseCookies(str) {
   });
   return out;
 }
+
 function issueToken(db, adminId) {
   const token = crypto.randomBytes(24).toString('hex');
   db.tokens.push({ token, admin_id: adminId, created_at: new Date().toISOString() });
   if (db.tokens.length > 200) db.tokens = db.tokens.slice(-200);
   return token;
 }
+
 function getAdminFromRequest(req, db) {
   if (req.session && req.session.adminId) {
     const a = db.admins.find(x => x.id === req.session.adminId);
@@ -167,6 +207,7 @@ function getAdminFromRequest(req, db) {
   }
   return null;
 }
+
 function requireAdmin(req, res, next) {
   const db = loadDB();
   const admin = getAdminFromRequest(req, db);
@@ -174,6 +215,7 @@ function requireAdmin(req, res, next) {
   req.session.adminId = admin.id;
   next();
 }
+
 function getChildIds(db, parentId, sellerId) {
   const ids = new Set([parentId]);
   let changed = true;
@@ -181,12 +223,14 @@ function getChildIds(db, parentId, sellerId) {
     changed = false;
     db.categories.forEach(c => {
       if (c.seller_id === sellerId && c.parent_id && ids.has(c.parent_id) && !ids.has(c.id)) {
-        ids.add(c.id); changed = true;
+        ids.add(c.id);
+        changed = true;
       }
     });
   }
   return ids;
 }
+
 function saveDataUrl(dataUrl, dir) {
   if (!dataUrl || typeof dataUrl !== 'string') return '';
   const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
@@ -195,34 +239,41 @@ function saveDataUrl(dataUrl, dir) {
   if (buf.length > 20 * 1024 * 1024) throw new Error('图片太大');
   const ext = m[1].toLowerCase() === 'png' ? 'png' : 'jpg';
   const key = crypto.randomUUID() + '.' + ext;
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, key), buf);
   return key;
 }
+
 function findAdminByShopId(db, shopId) {
   return db.admins.find(a => String(a.shop_id) === String(shopId));
 }
+
 function userPublic(a, token) {
   const u = { id: a.id, username: a.username, avatar: a.avatar || '', shop_id: a.shop_id, payment_qr: a.payment_qr || '' };
   if (token) u.token = token;
   return u;
 }
+
 function moveFile(src, dest) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.copyFileSync(src, dest);
   fs.unlinkSync(src);
 }
+
 function renumberCategory(db, catId, sellerId) {
   const imgs = db.images
     .filter(i => i.category_id === catId && i.seller_id === sellerId)
     .sort((a, b) => (Number(a.sort_order) || a.number || 0) - (Number(b.sort_order) || b.number || 0));
   imgs.forEach((img, idx) => { img.sort_order = idx + 1; img.number = idx + 1; });
 }
+
 function parsePriceNumber(v) {
   if (v === undefined || v === null) return 0;
   const s = String(v).replace(/[^\d.]/g, '');
   const n = parseFloat(s);
   return isNaN(n) ? 0 : n;
 }
+
 function adjustPriceString(orig, delta) {
   if (!orig || typeof orig !== 'string') return orig || '';
   const s = orig.trim();
@@ -241,11 +292,13 @@ function adjustPriceString(orig, delta) {
   if (str.includes('.')) str = str.replace(/\.?0+$/, '');
   return prefix + str + suffix;
 }
+
 function getOrderRawItems(o) {
   if (Array.isArray(o.items) && o.items.length) return o.items;
   if (o.image_id) return [{ image_id: o.image_id, image_number: o.image_number, category_id: o.category_id, price: o.price || '' }];
   return [];
 }
+
 function buildOrderItemsForAdmin(db, o, sellerId) {
   const rawItems = getOrderRawItems(o);
   return rawItems.map(it => {
@@ -386,6 +439,7 @@ app.put('/api/admin/watermarks', requireAdmin, (req, res) => {
     if (!Array.isArray(watermarks) || !Array.isArray(combos)) {
       return res.status(400).json({ error: '数据格式不对' });
     }
+
     const cleanedWatermarks = [];
     for (const wm of watermarks) {
       const item = { id: wm.id, name: wm.name || '' };
@@ -398,6 +452,7 @@ app.put('/api/admin/watermarks', requireAdmin, (req, res) => {
       }
       cleanedWatermarks.push(item);
     }
+
     admin.watermarks = cleanedWatermarks;
     admin.watermark_combos = combos;
     saveDB(db);
@@ -418,6 +473,7 @@ app.get('/api/admin/categories', requireAdmin, (req, res) => {
     return { ...c, imageCount: myImages.filter(i => childIds.has(i.category_id)).length, subCount: myCats.filter(x => x.parent_id === c.id).length };
   }));
 });
+
 app.post('/api/admin/categories', requireAdmin, (req, res) => {
   const { name, description, color, parentId, cover } = req.body;
   if (!name || !String(name).trim()) return res.status(400).json({ error: '分类名不能为空' });
@@ -441,6 +497,7 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
   saveDB(db);
   res.json(cat);
 });
+
 app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -457,6 +514,7 @@ app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
   saveDB(db);
   res.json(cat);
 });
+
 app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -478,7 +536,7 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 同时上传：默认待上架 ----
+// ---- 同时上传 ----
 app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async (req, res) => {
   const { categoryId, passwords, previews, watermarkComboIds, prices } = req.body;
   let pwdList = [], previewList = [], comboIdList = [], priceList = [];
@@ -520,7 +578,7 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
   res.json({ ok: true, images: results });
 });
 
-// ---- 分别上传：默认待上架 ----
+// ---- 分别上传 ----
 app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.fields([
   { name: 'displayFiles', maxCount: 200 },
   { name: 'claimFiles', maxCount: 200 }
@@ -570,7 +628,7 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
   res.json({ ok: true, images: results });
 });
 
-// ---- 排序 ----
+// ---- 排序 / 倒序 / 上架 ----
 app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
   const { order } = req.body;
   if (!Array.isArray(order)) return res.status(400).json({ error: '排序数据格式不对' });
@@ -587,7 +645,6 @@ app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 一键倒序 ----
 app.post('/api/admin/categories/:id/reverse', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -603,7 +660,6 @@ app.post('/api/admin/categories/:id/reverse', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 一键上架待上架 ----
 app.post('/api/admin/categories/:id/publish-drafts', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -639,7 +695,7 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
     }));
 });
 
-// ---- 单图改价 / 一键定价 / 加减价 / 原图 / 预览 / 密码 / 删除 / 上下架 ----
+// ---- 单图价格/原图/预览/密码/删除/上下架 ----
 app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
@@ -648,6 +704,7 @@ app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true, price: img.price });
 });
+
 app.put('/api/admin/categories/:id/batch-price', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -659,6 +716,7 @@ app.put('/api/admin/categories/:id/batch-price', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true, price });
 });
+
 app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -677,6 +735,7 @@ app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true, adjusted, skipped });
 });
+
 app.get('/api/admin/images/:id/raw', requireAdmin, (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
@@ -685,6 +744,7 @@ app.get('/api/admin/images/:id/raw', requireAdmin, (req, res) => {
   if (!fs.existsSync(p)) return res.status(404).json({ error: '文件不存在' });
   res.sendFile(p);
 });
+
 app.put('/api/admin/images/:id/preview', requireAdmin, (req, res) => {
   const { previewDataUrl, watermarkComboId, tempWatermark } = req.body;
   const db = loadDB();
@@ -699,8 +759,11 @@ app.put('/api/admin/images/:id/preview', requireAdmin, (req, res) => {
     if (tempWatermark !== undefined) img.temp_watermark = tempWatermark;
     saveDB(db);
     res.json({ ok: true, watermark_combo_id: img.watermark_combo_id });
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
 });
+
 app.put('/api/admin/images/:id/password', requireAdmin, async (req, res) => {
   const { password } = req.body;
   if (!password) return res.status(400).json({ error: '密码不能为空' });
@@ -712,6 +775,7 @@ app.put('/api/admin/images/:id/password', requireAdmin, async (req, res) => {
   saveDB(db);
   res.json({ ok: true });
 });
+
 app.delete('/api/admin/images/:id', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -729,6 +793,7 @@ app.delete('/api/admin/images/:id', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true });
 });
+
 app.put('/api/admin/images/:id/toggle', requireAdmin, (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
@@ -738,6 +803,7 @@ app.put('/api/admin/images/:id/toggle', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true, enabled: img.enabled });
 });
+
 app.put('/api/admin/images/:id/unpublish', requireAdmin, (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
@@ -767,6 +833,7 @@ app.get('/api/admin/orders', requireAdmin, (req, res) => {
     });
   res.json(list);
 });
+
 app.get('/api/admin/orders/:id/screenshot', requireAdmin, (req, res) => {
   const db = loadDB();
   const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
@@ -775,6 +842,7 @@ app.get('/api/admin/orders/:id/screenshot', requireAdmin, (req, res) => {
   if (!fs.existsSync(p)) return res.status(404).json({ error: '文件不存在' });
   res.sendFile(p);
 });
+
 app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -805,6 +873,7 @@ app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true, delivery: { shop_id: admin ? admin.shop_id : '', items: deliveryItems } });
 });
+
 app.post('/api/admin/orders/:id/reject', requireAdmin, (req, res) => {
   const db = loadDB();
   const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
@@ -821,6 +890,7 @@ app.get('/api/shop/:shopId/info', (req, res) => {
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
   res.json({ id: admin.id, username: admin.username, avatar: admin.avatar || '', shop_id: admin.shop_id, payment_qr: admin.payment_qr || '' });
 });
+
 app.get('/api/shop/:shopId/categories', (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -831,6 +901,7 @@ app.get('/api/shop/:shopId/categories', (req, res) => {
     subCount: db.categories.filter(x => x.parent_id === c.id && x.seller_id === admin.id).length
   })));
 });
+
 app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -844,6 +915,7 @@ app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
     imageCount: db.images.filter(i => i.category_id === c.id && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold).length
   })));
 });
+
 app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -879,7 +951,8 @@ app.post('/api/shop/:shopId/orders', (req, res) => {
   if (Array.isArray(req.body.items) && req.body.items.length) requestItems = req.body.items;
   else if (imageId) requestItems = [{ imageId }];
   if (!requestItems.length) return res.status(400).json({ error: '请选择要购买的图片' });
-  const seen = new Set(); const orderItems = [];
+  const seen = new Set();
+  const orderItems = [];
   for (const reqItem of requestItems) {
     const id = Number(reqItem && (reqItem.imageId || reqItem.id) ? (reqItem.imageId || reqItem.id) : reqItem);
     if (!id || seen.has(id)) continue;
@@ -939,4 +1012,4 @@ app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html'))
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
-app.listen(PORT, () => console.log(`运行在 http://localhost:${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`运行在 http://0.0.0.0:${PORT}`));
