@@ -6,16 +6,7 @@
 <title>卖家后台</title>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <style>
-:root{
-  --cream-bg:#FAF6EF;
-  --paper:#FFFDF9;
-  --cream-soft:#F5EEE4;
-  --cream-line:#E9E0D4;
-  --ink:#242424;
-  --muted:#707070;
-  --dark:#2C2C2C;
-  --soft:#F1EBE2;
-}
+:root{--cream-bg:#FAF6EF;--paper:#FFFDF9;--cream-soft:#F5EEE4;--cream-line:#E9E0D4;--ink:#242424;--muted:#707070;--dark:#2C2C2C;--soft:#F1EBE2;}
 *{box-sizing:border-box;margin:0;padding:0}
 html{overflow-y:scroll;scrollbar-width:thin}
 ::-webkit-scrollbar{width:10px;height:10px}
@@ -138,6 +129,10 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
 .pair-name{font-size:10px;color:#555;word-break:break-all}
 .batch-floating-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;background:var(--dark);color:#fff;padding:10px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.28);align-items:center;gap:10px;font-size:13px;display:none;white-space:nowrap}
 .sold-summary{font-size:11px;color:var(--muted);margin-right:4px}
+.upload-mode-tabs{display:flex;gap:6px;margin-bottom:8px}
+.upload-mode-tabs button{flex:1;padding:8px 10px;border:1px solid var(--cream-line);border-radius:10px;background:#fff;font-size:13px;font-weight:600;color:#555;cursor:pointer}
+.upload-mode-tabs button.active{background:var(--dark);color:#fff;border-color:var(--dark)}
+.img-source-tag{display:inline-block;font-size:8px;padding:0 4px;border-radius:4px;background:#e9e2d6;color:#444;margin-left:4px}
 </style>
 </head>
 <body>
@@ -204,9 +199,10 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
 
       <div class="panel" id="imgSection" style="display:none">
         <h2 id="imgTitle">③ 图片管理</h2>
-        <div class="row" style="margin-bottom:7px">
-          <label style="font-size:11px"><input type="radio" name="uploadMode" value="same" checked> 同时上传</label>
-          <label style="font-size:11px"><input type="radio" name="uploadMode" value="separate"> 分别上传（展示图已打码+领取原图）</label>
+
+        <div class="upload-mode-tabs">
+          <button id="modeSameBtn" class="active">同时上传</button>
+          <button id="modeSeparateBtn">分别上传（展示图+领取图）</button>
         </div>
 
         <div id="sameUploadArea">
@@ -215,6 +211,7 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
             <select id="uploadComboSelect" style="max-width:140px"></select>
             <button class="btn gray small" id="randomPwdBtn" style="display:none">重新随机密码</button>
           </div>
+          <div class="msg" style="margin:0 0 6px;color:#777">同时上传：原图用作领取图，系统按所选水印组合生成展示图；不选水印组合时展示图会等于原图。</div>
           <div class="table-wrap">
             <table id="pendingTable" style="display:none;margin-bottom:6px">
               <thead><tr><th>将要编号</th><th>文件名</th><th>随机密码</th><th>价格</th></tr></thead>
@@ -226,8 +223,9 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
         </div>
 
         <div id="separateUploadArea" style="display:none">
-          <div class="row" style="margin-bottom:7px"><span style="font-size:11px;color:#555">展示图：</span><input type="file" id="displayFileInput" multiple accept="image/*" style="flex:1;min-width:120px"></div>
-          <div class="row" style="margin-bottom:7px"><span style="font-size:11px;color:#555">领取图：</span><input type="file" id="claimFileInput" multiple accept="image/*" style="flex:1;min-width:120px"></div>
+          <div class="row" style="margin-bottom:7px"><span style="font-size:11px;color:#555">① 展示图（已打码/带水印）：</span><input type="file" id="displayFileInput" multiple accept="image/*" style="flex:1;min-width:120px"></div>
+          <div class="row" style="margin-bottom:7px"><span style="font-size:11px;color:#555">② 领取图（无水印原图）：</span><input type="file" id="claimFileInput" multiple accept="image/*" style="flex:1;min-width:120px"></div>
+          <div class="msg" style="margin:0 0 6px;color:#777">分别上传：上面选带码图，下面选原图。两边按文件名排序后一一配对，上传后展示区只显示“展示图”，领取区下载“领取图”。</div>
           <button class="btn gray small" id="buildPairsBtn">生成配对列表</button>
           <div class="table-wrap">
             <table id="separatePairTable" style="display:none;margin-top:7px;margin-bottom:6px">
@@ -422,6 +420,7 @@ let currentRawImgForEdit = null, tempWmItems = [], tempWmSelectedIdx = 0, tempWm
 let pairPreviewUrls = [];
 let selectedImgIds = new Set();
 let imgFilter = 'all';
+let uploadMode = 'same';
 
 const BLEND_MODES = [
   { value: 'source-over', label: '正常' }, { value: 'multiply', label: '正片叠底' }, { value: 'screen', label: '滤色' }, { value: 'overlay', label: '叠加' },
@@ -441,24 +440,13 @@ async function api(url, opts = {}) {
   return data;
 }
 function copyText(text, btn, onDone) {
-  const done = () => {
-    const old = btn.textContent;
-    btn.textContent = '已复制';
-    setTimeout(() => btn.textContent = old, 1200);
-    if (typeof onDone === 'function') onDone();
-  };
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, btn, done));
-  } else {
-    fallbackCopy(text, btn, done);
-  }
+  const done = () => { const old = btn.textContent; btn.textContent = '已复制'; setTimeout(() => btn.textContent = old, 1200); if (typeof onDone === 'function') onDone(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, btn, done));
+  else fallbackCopy(text, btn, done);
 }
 function fallbackCopy(text, btn, done) {
-  const ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-  ta.remove();
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove();
   if (ok) done(); else prompt('自动复制失败，请长按复制：', text);
 }
 function setAvatar(el, avatar, username) { if (avatar) el.innerHTML = `<img src="${avatar}" alt="">`; else el.textContent = (username || '?').slice(0, 1).toUpperCase(); }
@@ -547,29 +535,9 @@ $('cropConfirmBtn').onclick = () => {
 
 $('tabLogin').onclick = () => { $('tabLogin').classList.add('active'); $('tabRegister').classList.remove('active'); $('loginForm').style.display = 'block'; $('registerForm').style.display = 'none'; };
 $('tabRegister').onclick = () => { $('tabRegister').classList.add('active'); $('tabLogin').classList.remove('active'); $('registerForm').style.display = 'block'; $('loginForm').style.display = 'none'; };
-$('loginBtn').onclick = async () => {
-  try {
-    const d = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: $('loginUser').value, password: $('loginPwd').value }) });
-    adminToken = d.token || ''; if (adminToken) localStorage.setItem('admin_token', adminToken);
-    me = d.user; enterMain();
-  } catch (e) { $('loginMsg').textContent = e.message; $('loginMsg').className = 'msg err'; }
-};
-$('registerBtn').onclick = async () => {
-  if ($('regPwd').value !== $('regPwd2').value) { $('regMsg').textContent = '两次密码不一致'; $('regMsg').className = 'msg err'; return; }
-  try {
-    const d = await api('/api/admin/register', { method: 'POST', body: JSON.stringify({ username: $('regUser').value, password: $('regPwd').value }) });
-    adminToken = d.token || ''; if (adminToken) localStorage.setItem('admin_token', adminToken);
-    me = d.user; enterMain();
-  } catch (e) { $('regMsg').textContent = e.message; $('regMsg').className = 'msg err'; }
-};
-async function checkLogin() {
-  try {
-    const r = await fetch('/api/admin/me', { headers: adminHeaders() });
-    const d = await r.json();
-    if (d.loggedIn) { me = d.user; enterMain(); }
-    else { $('authView').style.display = 'block'; $('mainView').style.display = 'none'; }
-  } catch (e) { $('authView').style.display = 'block'; $('mainView').style.display = 'none'; }
-}
+$('loginBtn').onclick = async () => { try { const d = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ username: $('loginUser').value, password: $('loginPwd').value }) }); adminToken = d.token || ''; if (adminToken) localStorage.setItem('admin_token', adminToken); me = d.user; enterMain(); } catch (e) { $('loginMsg').textContent = e.message; $('loginMsg').className = 'msg err'; } };
+$('registerBtn').onclick = async () => { if ($('regPwd').value !== $('regPwd2').value) { $('regMsg').textContent = '两次密码不一致'; $('regMsg').className = 'msg err'; return; } try { const d = await api('/api/admin/register', { method: 'POST', body: JSON.stringify({ username: $('regUser').value, password: $('regPwd').value }) }); adminToken = d.token || ''; if (adminToken) localStorage.setItem('admin_token', adminToken); me = d.user; enterMain(); } catch (e) { $('regMsg').textContent = e.message; $('regMsg').className = 'msg err'; } };
+async function checkLogin() { try { const r = await fetch('/api/admin/me', { headers: adminHeaders() }); const d = await r.json(); if (d.loggedIn) { me = d.user; enterMain(); } else { $('authView').style.display = 'block'; $('mainView').style.display = 'none'; } } catch (e) { $('authView').style.display = 'block'; $('mainView').style.display = 'none'; } }
 async function enterMain() { $('authView').style.display = 'none'; $('mainView').style.display = 'block'; refreshTopBar(); await loadWatermarks(); await loadCategories(); await loadOrders(); }
 function refreshTopBar() { setAvatar($('topAvatar'), me.avatar, me.username); $('topUsername').textContent = me.username; $('topShopId').textContent = me.shop_id; }
 $('copyShopIdBtn').onclick = e => copyText(String(me.shop_id), e.target);
@@ -578,16 +546,7 @@ $('logoutBtn').onclick = async () => { await fetch('/api/admin/logout', { method
 $('navOrders').onclick = () => switchMain('orders');
 $('navCats').onclick = () => switchMain('cats');
 $('navWatermarks').onclick = () => switchMain('watermarks');
-function switchMain(name) {
-  $('navOrders').classList.toggle('active', name === 'orders');
-  $('navCats').classList.toggle('active', name === 'cats');
-  $('navWatermarks').classList.toggle('active', name === 'watermarks');
-  $('viewOrders').style.display = name === 'orders' ? 'block' : 'none';
-  $('viewCats').style.display = name === 'cats' ? 'block' : 'none';
-  $('viewWatermarks').style.display = name === 'watermarks' ? 'block' : 'none';
-  if (name === 'orders') loadOrders();
-  if (name === 'watermarks') renderWmPreview();
-}
+function switchMain(name) { $('navOrders').classList.toggle('active', name === 'orders'); $('navCats').classList.toggle('active', name === 'cats'); $('navWatermarks').classList.toggle('active', name === 'watermarks'); $('viewOrders').style.display = name === 'orders' ? 'block' : 'none'; $('viewCats').style.display = name === 'cats' ? 'block' : 'none'; $('viewWatermarks').style.display = name === 'watermarks' ? 'block' : 'none'; if (name === 'orders') loadOrders(); if (name === 'watermarks') renderWmPreview(); }
 
 $('profileBtn').onclick = () => { avatarData = me.avatar || ''; qrData = me.payment_qr || ''; setAvatar($('profileAvatar'), avatarData, me.username); renderQrPreview(); $('profileUsername').value = me.username; $('profileCurPwd').value = ''; $('profileNewPwd').value = ''; $('profileMsg').textContent = ''; $('profileModal').classList.add('show'); };
 $('closeProfileBtn').onclick = () => $('profileModal').classList.remove('show');
@@ -595,15 +554,7 @@ function renderQrPreview() { const el = $('qrPreview'); if (qrData) el.innerHTML
 $('avatarInput').onchange = () => { const f = $('avatarInput').files[0]; if (!f) return; $('avatarInput').value = ''; openCropper(f, '裁剪头像（正方形）', 200, url => { avatarData = url; setAvatar($('profileAvatar'), avatarData, $('profileUsername').value || me.username); }); };
 $('qrInput').onchange = async () => { const f = $('qrInput').files[0]; if (!f) return; $('qrInput').value = ''; qrData = await compressToDataUrl(f, 600, 0.85); renderQrPreview(); };
 $('clearQrBtn').onclick = () => { qrData = ''; renderQrPreview(); };
-$('saveProfileBtn').onclick = async () => {
-  try {
-    const payload = { username: $('profileUsername').value.trim(), avatar: avatarData, payment_qr: qrData };
-    if ($('profileNewPwd').value) { payload.currentPassword = $('profileCurPwd').value; payload.newPassword = $('profileNewPwd').value; }
-    const d = await api('/api/admin/profile', { method: 'PUT', body: JSON.stringify(payload) });
-    me = d.user; refreshTopBar(); $('profileMsg').textContent = '已保存'; $('profileMsg').className = 'msg ok';
-    setTimeout(() => $('profileModal').classList.remove('show'), 700);
-  } catch (e) { $('profileMsg').textContent = e.message; $('profileMsg').className = 'msg err'; }
-};
+$('saveProfileBtn').onclick = async () => { try { const payload = { username: $('profileUsername').value.trim(), avatar: avatarData, payment_qr: qrData }; if ($('profileNewPwd').value) { payload.currentPassword = $('profileCurPwd').value; payload.newPassword = $('profileNewPwd').value; } const d = await api('/api/admin/profile', { method: 'PUT', body: JSON.stringify(payload) }); me = d.user; refreshTopBar(); $('profileMsg').textContent = '已保存'; $('profileMsg').className = 'msg ok'; setTimeout(() => $('profileModal').classList.remove('show'), 700); } catch (e) { $('profileMsg').textContent = e.message; $('profileMsg').className = 'msg err'; } };
 
 async function loadWatermarks() {
   const d = await api('/api/admin/watermarks');
@@ -613,133 +564,25 @@ async function loadWatermarks() {
   if (!combos[activeComboIndex] && combos.length) activeComboIndex = 0;
   renderWmList(); renderCombos(); renderComboSelects(); schedulePreview(); renderTempWmPickSelect();
 }
-function renderTempWmPickSelect() {
-  const sel = $('tempWmPickSelect'); if (!sel) return;
-  sel.innerHTML = `<option value="">选择已有水印库里的水印</option>` + watermarks.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('');
-}
-function renderComboSelects() {
-  const opts = `<option value="">无水印</option>` + combos.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-  const up = $('uploadComboSelect'), batch = $('batchComboSelect');
-  const upVal = up.value, batchVal = batch.value;
-  up.innerHTML = opts; batch.innerHTML = opts;
-  if ([...up.options].some(o => o.value === upVal)) up.value = upVal;
-  if ([...batch.options].some(o => o.value === batchVal)) batch.value = batchVal;
-}
-function renderWmList() {
-  $('wmList').innerHTML = watermarks.map((w, idx) => `<div class="item" style="cursor:default"><div class="left"><img class="wm-thumb" src="${w.dataUrl}" alt=""><input type="text" value="${escapeHtml(w.name)}" data-wm-name="${idx}" style="padding:5px 7px;border:1px solid var(--cream-line);border-radius:8px;font-size:12px"></div><div><button class="btn danger small" data-wm-del="${idx}">删除</button></div></div>`).join('') || '<div style="color:#888;font-size:12px">还没有水印</div>';
-  $('wmList').querySelectorAll('[data-wm-name]').forEach(inp => { inp.oninput = () => { watermarks[Number(inp.dataset.wmName)].name = inp.value; renderCombos(); renderTempWmPickSelect(); }; });
-  $('wmList').querySelectorAll('[data-wm-del]').forEach(btn => { btn.onclick = () => { const idx = Number(btn.dataset.wmDel); const wid = watermarks[idx].id; watermarks.splice(idx, 1); combos.forEach(c => { c.items = c.items.filter(it => it.watermarkId !== wid); }); renderWmList(); renderCombos(); renderComboSelects(); renderTempWmPickSelect(); schedulePreview(); }; });
-}
-$('addWmBtn').onclick = async () => {
-  const f = $('wmFileInput').files[0]; if (!f) { $('wmMsg').textContent = '请先选水印图片'; $('wmMsg').className = 'msg err'; return; }
-  const name = $('wmNameInput').value.trim() || ('水印' + (watermarks.length + 1));
-  const dataUrl = await compressWmPng(f, 500);
-  watermarks.push({ id: 'w' + Date.now() + Math.floor(Math.random() * 999), name, dataUrl });
-  $('wmNameInput').value = ''; $('wmFileInput').value = '';
-  $('wmMsg').textContent = '已添加，记得点最下面“保存水印设置”'; $('wmMsg').className = 'msg ok';
-  renderWmList(); renderCombos(); renderTempWmPickSelect(); schedulePreview();
-};
-$('addComboBtn').onclick = () => {
-  const name = $('comboNameInput').value.trim() || ('组合' + (combos.length + 1));
-  combos.push({ id: 'c' + Date.now() + Math.floor(Math.random() * 999), name, items: [] });
-  $('comboNameInput').value = ''; activeComboIndex = combos.length - 1; activeLayerIndex = 0;
-  $('comboMsg').textContent = '组合已新建'; $('comboMsg').className = 'msg ok';
-  renderCombos(); renderComboSelects(); schedulePreview();
-};
-function renderCombos() {
-  if (!combos.length) { $('comboList').innerHTML = '<div style="color:#888;font-size:12px">还没有水印组合</div>'; return; }
-  if (activeComboIndex === null || !combos[activeComboIndex]) activeComboIndex = 0;
-  $('comboList').innerHTML = combos.map((c, ci) => `
-    <div class="order-card ${ci === activeComboIndex ? 'active-combo' : ''}" data-combo-card="${ci}">
-      <div class="row" style="margin-bottom:6px">
-        <input type="text" value="${escapeHtml(c.name)}" data-combo-name="${ci}" style="max-width:200px;padding:5px 7px;border:1px solid var(--cream-line);border-radius:8px;font-size:12px;font-weight:700">
-        <select data-combo-add="${ci}" style="max-width:180px;padding:5px 7px;border:1px solid var(--cream-line);border-radius:8px;font-size:11px"><option value="">+ 添加水印图层</option>${watermarks.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('')}</select>
-        <button class="btn danger small" data-combo-del="${ci}">删组合</button>
-      </div>
-      ${c.items.length ? c.items.map((it, ii) => {
-        const wm = watermarks.find(w => w.id === it.watermarkId); const blend = it.blendMode || 'source-over';
-        return `<div class="layer-row ${ci === activeComboIndex && ii === activeLayerIndex ? 'active-layer' : ''}" data-layer-card="${ci}:${ii}">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px;flex-wrap:wrap">
-            <span style="font-weight:600">${wm ? escapeHtml(wm.name) : '已删除水印'}</span>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <div class="align-pad" title="九宫格对齐">
-                <button type="button" data-align="${ci}:${ii}:0:0">↖</button><button type="button" data-align="${ci}:${ii}:50:0">↑</button><button type="button" data-align="${ci}:${ii}:100:0">↗</button>
-                <button type="button" data-align="${ci}:${ii}:0:50">←</button><button type="button" data-align="${ci}:${ii}:50:50">中</button><button type="button" data-align="${ci}:${ii}:100:50">→</button>
-                <button type="button" data-align="${ci}:${ii}:0:100">↙</button><button type="button" data-align="${ci}:${ii}:50:100">↓</button><button type="button" data-align="${ci}:${ii}:100:100">↘</button>
-              </div>
-              <button class="btn gray small" data-item-del="${ci}:${ii}">移除图层</button>
-            </div>
-          </div>
-          <div class="layer-grid">
-            <label>横向%<input type="number" value="${it.x}" data-item-prop="${ci}:${ii}:x"></label>
-            <label>纵向%<input type="number" value="${it.y}" data-item-prop="${ci}:${ii}:y"></label>
-            <label>大小%<input type="number" value="${it.scale}" data-item-prop="${ci}:${ii}:scale"></label>
-            <label>透明度<input type="number" step="0.05" min="0.05" max="1" value="${it.opacity}" data-item-prop="${ci}:${ii}:opacity"></label>
-            <label>角度°<input type="number" value="${it.rotate}" data-item-prop="${ci}:${ii}:rotate"></label>
-            <label>混合模式<select data-item-prop="${ci}:${ii}:blendMode">${BLEND_MODES.map(bm => `<option value="${bm.value}" ${blend === bm.value ? 'selected' : ''}>${bm.label}</option>`).join('')}</select></label>
-          </div>
-        </div>`;
-      }).join('') : '<div style="font-size:11px;color:#888">还没有图层</div>'}
-    </div>`).join('');
-  $('comboList').querySelectorAll('[data-combo-card]').forEach(card => { card.onclick = e => { const ci = Number(card.dataset.comboCard); const layerEl = e.target.closest('[data-layer-card]'); activeComboIndex = ci; if (layerEl) activeLayerIndex = Number(layerEl.dataset.layerCard.split(':')[1]); else if (activeLayerIndex === null) activeLayerIndex = 0; highlightActiveComboLayer(); schedulePreview(); }; });
-  $('comboList').querySelectorAll('[data-combo-name]').forEach(inp => { inp.oninput = () => { combos[Number(inp.dataset.comboName)].name = inp.value; renderComboSelects(); schedulePreview(); }; });
-  $('comboList').querySelectorAll('[data-combo-add]').forEach(sel => { sel.onchange = e => { e.stopPropagation(); const ci = Number(sel.dataset.comboAdd); if (!sel.value) return; combos[ci].items.push({ watermarkId: sel.value, x: 50, y: 50, scale: 35, opacity: 0.55, rotate: 0, blendMode: 'source-over' }); activeComboIndex = ci; activeLayerIndex = combos[ci].items.length - 1; renderCombos(); schedulePreview(); }; });
-  $('comboList').querySelectorAll('[data-combo-del]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); combos.splice(Number(btn.dataset.comboDel), 1); if (activeComboIndex >= combos.length) activeComboIndex = Math.max(0, combos.length - 1); activeLayerIndex = 0; renderCombos(); renderComboSelects(); schedulePreview(); }; });
-  $('comboList').querySelectorAll('[data-item-del]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); const [ci, ii] = btn.dataset.itemDel.split(':').map(Number); combos[ci].items.splice(ii, 1); if (activeComboIndex === ci && activeLayerIndex >= combos[ci].items.length) activeLayerIndex = Math.max(0, combos[ci].items.length - 1); renderCombos(); schedulePreview(); }; });
-  $('comboList').querySelectorAll('[data-align]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); const [ci, ii, xs, ys] = btn.dataset.align.split(':').map(Number); const item = combos[ci] && combos[ci].items[ii]; if (!item) return; item.x = xs; item.y = ys; activeComboIndex = ci; activeLayerIndex = ii; const row = btn.closest('[data-layer-card]'); const inpX = row.querySelector(`[data-item-prop="${ci}:${ii}:x"]`); const inpY = row.querySelector(`[data-item-prop="${ci}:${ii}:y"]`); if (inpX) inpX.value = xs; if (inpY) inpY.value = ys; highlightActiveComboLayer(); schedulePreview(); }; });
-  $('comboList').querySelectorAll('[data-item-prop]').forEach(el => { const handler = () => { const [ci, ii, prop] = el.dataset.itemProp.split(':'); const item = combos[Number(ci)].items[Number(ii)]; if (prop === 'blendMode') item.blendMode = el.value; else { const val = parseFloat(el.value); if (!isNaN(val)) item[prop] = val; } activeComboIndex = Number(ci); activeLayerIndex = Number(ii); highlightActiveComboLayer(); schedulePreview(); }; el.onchange = handler; if (el.tagName === 'INPUT') el.oninput = handler; });
-}
+function renderTempWmPickSelect() { const sel = $('tempWmPickSelect'); if (!sel) return; sel.innerHTML = `<option value="">选择已有水印库里的水印</option>` + watermarks.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join(''); }
+function renderComboSelects() { const opts = `<option value="">无水印</option>` + combos.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join(''); const up = $('uploadComboSelect'), batch = $('batchComboSelect'); const upVal = up.value, batchVal = batch.value; up.innerHTML = opts; batch.innerHTML = opts; if ([...up.options].some(o => o.value === upVal)) up.value = upVal; if ([...batch.options].some(o => o.value === batchVal)) batch.value = batchVal; }
+function renderWmList() { $('wmList').innerHTML = watermarks.map((w, idx) => `<div class="item" style="cursor:default"><div class="left"><img class="wm-thumb" src="${w.dataUrl}" alt=""><input type="text" value="${escapeHtml(w.name)}" data-wm-name="${idx}" style="padding:5px 7px;border:1px solid var(--cream-line);border-radius:8px;font-size:12px"></div><div><button class="btn danger small" data-wm-del="${idx}">删除</button></div></div>`).join('') || '<div style="color:#888;font-size:12px">还没有水印</div>'; $('wmList').querySelectorAll('[data-wm-name]').forEach(inp => { inp.oninput = () => { watermarks[Number(inp.dataset.wmName)].name = inp.value; renderCombos(); renderTempWmPickSelect(); }; }); $('wmList').querySelectorAll('[data-wm-del]').forEach(btn => { btn.onclick = () => { const idx = Number(btn.dataset.wmDel); const wid = watermarks[idx].id; watermarks.splice(idx, 1); combos.forEach(c => { c.items = c.items.filter(it => it.watermarkId !== wid); }); renderWmList(); renderCombos(); renderComboSelects(); renderTempWmPickSelect(); schedulePreview(); }; }); }
+$('addWmBtn').onclick = async () => { const f = $('wmFileInput').files[0]; if (!f) { $('wmMsg').textContent = '请先选水印图片'; $('wmMsg').className = 'msg err'; return; } const name = $('wmNameInput').value.trim() || ('水印' + (watermarks.length + 1)); const dataUrl = await compressWmPng(f, 500); watermarks.push({ id: 'w' + Date.now() + Math.floor(Math.random() * 999), name, dataUrl }); $('wmNameInput').value = ''; $('wmFileInput').value = ''; $('wmMsg').textContent = '已添加，记得点最下面“保存水印设置”'; $('wmMsg').className = 'msg ok'; renderWmList(); renderCombos(); renderTempWmPickSelect(); schedulePreview(); };
+$('addComboBtn').onclick = () => { const name = $('comboNameInput').value.trim() || ('组合' + (combos.length + 1)); combos.push({ id: 'c' + Date.now() + Math.floor(Math.random() * 999), name, items: [] }); $('comboNameInput').value = ''; activeComboIndex = combos.length - 1; activeLayerIndex = 0; $('comboMsg').textContent = '组合已新建'; $('comboMsg').className = 'msg ok'; renderCombos(); renderComboSelects(); schedulePreview(); };
+function renderCombos() { if (!combos.length) { $('comboList').innerHTML = '<div style="color:#888;font-size:12px">还没有水印组合</div>'; return; } if (activeComboIndex === null || !combos[activeComboIndex]) activeComboIndex = 0; $('comboList').innerHTML = combos.map((c, ci) => `<div class="order-card ${ci === activeComboIndex ? 'active-combo' : ''}" data-combo-card="${ci}"><div class="row" style="margin-bottom:6px"><input type="text" value="${escapeHtml(c.name)}" data-combo-name="${ci}" style="max-width:200px;padding:5px 7px;border:1px solid var(--cream-line);border-radius:8px;font-size:12px;font-weight:700"><select data-combo-add="${ci}" style="max-width:180px;padding:5px 7px;border:1px solid var(--cream-line);border-radius:8px;font-size:11px"><option value="">+ 添加水印图层</option>${watermarks.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('')}</select><button class="btn danger small" data-combo-del="${ci}">删组合</button></div>${c.items.length ? c.items.map((it, ii) => { const wm = watermarks.find(w => w.id === it.watermarkId); const blend = it.blendMode || 'source-over'; return `<div class="layer-row ${ci === activeComboIndex && ii === activeLayerIndex ? 'active-layer' : ''}" data-layer-card="${ci}:${ii}"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:6px;flex-wrap:wrap"><span style="font-weight:600">${wm ? escapeHtml(wm.name) : '已删除水印'}</span><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><div class="align-pad" title="九宫格对齐"><button type="button" data-align="${ci}:${ii}:0:0">↖</button><button type="button" data-align="${ci}:${ii}:50:0">↑</button><button type="button" data-align="${ci}:${ii}:100:0">↗</button><button type="button" data-align="${ci}:${ii}:0:50">←</button><button type="button" data-align="${ci}:${ii}:50:50">中</button><button type="button" data-align="${ci}:${ii}:100:50">→</button><button type="button" data-align="${ci}:${ii}:0:100">↙</button><button type="button" data-align="${ci}:${ii}:50:100">↓</button><button type="button" data-align="${ci}:${ii}:100:100">↘</button></div><button class="btn gray small" data-item-del="${ci}:${ii}">移除图层</button></div></div><div class="layer-grid"><label>横向%<input type="number" value="${it.x}" data-item-prop="${ci}:${ii}:x"></label><label>纵向%<input type="number" value="${it.y}" data-item-prop="${ci}:${ii}:y"></label><label>大小%<input type="number" value="${it.scale}" data-item-prop="${ci}:${ii}:scale"></label><label>透明度<input type="number" step="0.05" min="0.05" max="1" value="${it.opacity}" data-item-prop="${ci}:${ii}:opacity"></label><label>角度°<input type="number" value="${it.rotate}" data-item-prop="${ci}:${ii}:rotate"></label><label>混合模式<select data-item-prop="${ci}:${ii}:blendMode">${BLEND_MODES.map(bm => `<option value="${bm.value}" ${blend === bm.value ? 'selected' : ''}>${bm.label}</option>`).join('')}</select></label></div></div>`; }).join('') : '<div style="font-size:11px;color:#888">还没有图层</div>'}</div>`).join(''); $('comboList').querySelectorAll('[data-combo-card]').forEach(card => { card.onclick = e => { const ci = Number(card.dataset.comboCard); const layerEl = e.target.closest('[data-layer-card]'); activeComboIndex = ci; if (layerEl) activeLayerIndex = Number(layerEl.dataset.layerCard.split(':')[1]); else if (activeLayerIndex === null) activeLayerIndex = 0; highlightActiveComboLayer(); schedulePreview(); }; }); $('comboList').querySelectorAll('[data-combo-name]').forEach(inp => { inp.oninput = () => { combos[Number(inp.dataset.comboName)].name = inp.value; renderComboSelects(); schedulePreview(); }; }); $('comboList').querySelectorAll('[data-combo-add]').forEach(sel => { sel.onchange = e => { e.stopPropagation(); const ci = Number(sel.dataset.comboAdd); if (!sel.value) return; combos[ci].items.push({ watermarkId: sel.value, x: 50, y: 50, scale: 35, opacity: 0.55, rotate: 0, blendMode: 'source-over' }); activeComboIndex = ci; activeLayerIndex = combos[ci].items.length - 1; renderCombos(); schedulePreview(); }; }); $('comboList').querySelectorAll('[data-combo-del]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); combos.splice(Number(btn.dataset.comboDel), 1); if (activeComboIndex >= combos.length) activeComboIndex = Math.max(0, combos.length - 1); activeLayerIndex = 0; renderCombos(); renderComboSelects(); schedulePreview(); }; }); $('comboList').querySelectorAll('[data-item-del]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); const [ci, ii] = btn.dataset.itemDel.split(':').map(Number); combos[ci].items.splice(ii, 1); if (activeComboIndex === ci && activeLayerIndex >= combos[ci].items.length) activeLayerIndex = Math.max(0, combos[ci].items.length - 1); renderCombos(); schedulePreview(); }; }); $('comboList').querySelectorAll('[data-align]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); const [ci, ii, xs, ys] = btn.dataset.align.split(':').map(Number); const item = combos[ci] && combos[ci].items[ii]; if (!item) return; item.x = xs; item.y = ys; activeComboIndex = ci; activeLayerIndex = ii; const row = btn.closest('[data-layer-card]'); const inpX = row.querySelector(`[data-item-prop="${ci}:${ii}:x"]`); const inpY = row.querySelector(`[data-item-prop="${ci}:${ii}:y"]`); if (inpX) inpX.value = xs; if (inpY) inpY.value = ys; highlightActiveComboLayer(); schedulePreview(); }; }); $('comboList').querySelectorAll('[data-item-prop]').forEach(el => { const handler = () => { const [ci, ii, prop] = el.dataset.itemProp.split(':'); const item = combos[Number(ci)].items[Number(ii)]; if (prop === 'blendMode') item.blendMode = el.value; else { const val = parseFloat(el.value); if (!isNaN(val)) item[prop] = val; } activeComboIndex = Number(ci); activeLayerIndex = Number(ii); highlightActiveComboLayer(); schedulePreview(); }; el.onchange = handler; if (el.tagName === 'INPUT') el.oninput = handler; }); }
 function highlightActiveComboLayer() { $('comboList').querySelectorAll('[data-combo-card]').forEach(card => card.classList.toggle('active-combo', Number(card.dataset.comboCard) === activeComboIndex)); $('comboList').querySelectorAll('[data-layer-card]').forEach(el => { const [ci, ii] = el.dataset.layerCard.split(':').map(Number); el.classList.toggle('active-layer', ci === activeComboIndex && ii === activeLayerIndex); }); }
 $('saveWmConfigBtn').onclick = async () => { try { await api('/api/admin/watermarks', { method: 'PUT', body: JSON.stringify({ watermarks, combos }) }); $('comboMsg').textContent = '水印设置已保存'; $('comboMsg').className = 'msg ok'; } catch (e) { $('comboMsg').textContent = e.message; $('comboMsg').className = 'msg err'; } };
 
 function loadImg(src) { return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; }); }
 function getWmImgSync(wm) { const src = wm.dataUrl || wm.url; if (!src) return null; const key = wm.id + '_' + src.length; if (wmImgCache[key]) return wmImgCache[key].complete ? wmImgCache[key] : null; const img = new Image(); img.onload = () => { wmImgCache[key] = img; schedulePreview(); }; img.src = src; wmImgCache[key] = img; return img.complete ? img : null; }
 function drawWmComboSync(ctx, w, h, combo) { if (!combo || !combo.items) return; for (const it of combo.items) { const wm = watermarks.find(x => x.id === it.watermarkId); if (!wm) continue; const wmImg = getWmImgSync(wm); if (!wmImg) continue; const targetW = w * (Number(it.scale) || 35) / 100; const ratio = wmImg.height / wmImg.width; const targetH = targetW * ratio; ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } }
-async function renderPreviewDataUrl(source, comboId, maxDim = 800) {
-  const img = (source instanceof HTMLImageElement) ? source : await loadImg(source);
-  const scale0 = Math.min(1, maxDim / Math.max(img.width, img.height));
-  const w = Math.round(img.width * scale0), h = Math.round(img.height * scale0);
-  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
-  const combo = combos.find(c => String(c.id) === String(comboId));
-  if (combo && combo.items && combo.items.length) {
-    for (const it of combo.items) {
-      const wm = watermarks.find(x => x.id === it.watermarkId); if (!wm) continue; const src = wm.dataUrl || wm.url; if (!src) continue;
-      try { const wmImg = await loadImg(src); const targetW = w * (Number(it.scale) || 35) / 100; const ratio = wmImg.height / wmImg.width; const targetH = targetW * ratio; ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } catch (e) {}
-    }
-  }
-  return canvas.toDataURL('image/jpeg', 0.82);
-}
-async function renderTempPreviewDataUrl(imgEl, items, maxDim = 800) {
-  const scale0 = Math.min(1, maxDim / Math.max(imgEl.width, imgEl.height));
-  const w = Math.round(imgEl.width * scale0), h = Math.round(imgEl.height * scale0);
-  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d'); ctx.drawImage(imgEl, 0, 0, w, h);
-  for (const it of items) {
-    if (!it.dataUrl) continue;
-    try { const wmImg = await loadImg(it.dataUrl); const targetW = w * (Number(it.scale) || 35) / 100; const ratio = wmImg.height / wmImg.width; const targetH = targetW * ratio; ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } catch (e) {}
-  }
-  return canvas.toDataURL('image/jpeg', 0.82);
-}
+async function renderPreviewDataUrl(source, comboId, maxDim = 800) { const img = (source instanceof HTMLImageElement) ? source : await loadImg(source); const scale0 = Math.min(1, maxDim / Math.max(img.width, img.height)); const w = Math.round(img.width * scale0), h = Math.round(img.height * scale0); const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, w, h); const combo = combos.find(c => String(c.id) === String(comboId)); if (combo && combo.items && combo.items.length) { for (const it of combo.items) { const wm = watermarks.find(x => x.id === it.watermarkId); if (!wm) continue; const src = wm.dataUrl || wm.url; if (!src) continue; try { const wmImg = await loadImg(src); const targetW = w * (Number(it.scale) || 35) / 100; const ratio = wmImg.height / wmImg.width; const targetH = targetW * ratio; ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } catch (e) {} } } return canvas.toDataURL('image/jpeg', 0.82); }
+async function renderTempPreviewDataUrl(imgEl, items, maxDim = 800) { const scale0 = Math.min(1, maxDim / Math.max(imgEl.width, imgEl.height)); const w = Math.round(imgEl.width * scale0), h = Math.round(imgEl.height * scale0); const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const ctx = canvas.getContext('2d'); ctx.drawImage(imgEl, 0, 0, w, h); for (const it of items) { if (!it.dataUrl) continue; try { const wmImg = await loadImg(it.dataUrl); const targetW = w * (Number(it.scale) || 35) / 100; const ratio = wmImg.height / wmImg.width; const targetH = targetW * ratio; ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(w * (Number(it.x) || 50) / 100, h * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(wmImg, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } catch (e) {} } return canvas.toDataURL('image/jpeg', 0.82); }
 function schedulePreview() { if (previewTimer) clearTimeout(previewTimer); previewTimer = setTimeout(() => { previewTimer = null; renderWmPreview(); }, 50); }
-function drawPreviewBgSync(ctx, w, h) {
-  if (previewBgMode === 'gradient') { const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#F3E9DC'); g.addColorStop(0.55, '#F6EFE6'); g.addColorStop(1, '#EADFD1'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); }
-  else if (previewBgMode === 'light') { ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h); }
-  else if (previewBgMode === 'dark') { ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h); }
-  else if (previewBgMode === 'checker') { const size = 24; for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) { ctx.fillStyle = ((x / size + y / size) % 2 === 0) ? '#e5e7eb' : '#ffffff'; ctx.fillRect(x, y, size, size); } }
-  else if (previewBgMode === 'custom' && previewBgImg) { const img = previewBgImg; const scale = Math.max(w / img.width, h / img.height); const dw = img.width * scale, dh = img.height * scale; ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh); }
-  else { ctx.fillStyle = '#888'; ctx.fillRect(0, 0, w, h); }
-}
+function drawPreviewBgSync(ctx, w, h) { if (previewBgMode === 'gradient') { const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#F3E9DC'); g.addColorStop(0.55, '#F6EFE6'); g.addColorStop(1, '#EADFD1'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); } else if (previewBgMode === 'light') { ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h); } else if (previewBgMode === 'dark') { ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h); } else if (previewBgMode === 'checker') { const size = 24; for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) { ctx.fillStyle = ((x / size + y / size) % 2 === 0) ? '#e5e7eb' : '#ffffff'; ctx.fillRect(x, y, size, size); } } else if (previewBgMode === 'custom' && previewBgImg) { const img = previewBgImg; const scale = Math.max(w / img.width, h / img.height); const dw = img.width * scale, dh = img.height * scale; ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh); } else { ctx.fillStyle = '#888'; ctx.fillRect(0, 0, w, h); } }
 function drawGuides(ctx, w, h) { ctx.save(); ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1; ctx.setLineDash([6, 6]); [1/3,1/2,2/3].forEach(r => { ctx.beginPath(); ctx.moveTo(w*r,0); ctx.lineTo(w*r,h); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0,h*r); ctx.lineTo(w,h*r); ctx.stroke(); }); ctx.setLineDash([]); ctx.fillStyle = 'rgba(0,0,0,0.35)'; [0,0.5,1].forEach(rx => [0,0.5,1].forEach(ry => { ctx.beginPath(); ctx.arc(w*rx,h*ry,3,0,Math.PI*2); ctx.fill(); })); ctx.restore(); }
 function drawLayerIndicator(ctx, w, h, it) { if (!it) return; const x = w * (Number(it.x) || 50) / 100, y = h * (Number(it.y) || 50) / 100; ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke(); ctx.restore(); }
-function renderWmPreview() {
-  const canvas = $('wmPreviewCanvas'); if (!canvas) return;
-  const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height;
-  ctx.clearRect(0, 0, w, h); drawPreviewBgSync(ctx, w, h); drawGuides(ctx, w, h);
-  const combo = combos[activeComboIndex];
-  if (combo) { drawWmComboSync(ctx, w, h, combo); const item = combo.items && combo.items[activeLayerIndex]; if (item) drawLayerIndicator(ctx, w, h, item); }
-  $('previewComboName').textContent = combo ? ('当前预览：' + combo.name) : '暂无组合';
-}
+function renderWmPreview() { const canvas = $('wmPreviewCanvas'); if (!canvas) return; const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height; ctx.clearRect(0, 0, w, h); drawPreviewBgSync(ctx, w, h); drawGuides(ctx, w, h); const combo = combos[activeComboIndex]; if (combo) { drawWmComboSync(ctx, w, h, combo); const item = combo.items && combo.items[activeLayerIndex]; if (item) drawLayerIndicator(ctx, w, h, item); } $('previewComboName').textContent = combo ? ('当前预览：' + combo.name) : '暂无组合'; }
 $('previewBgSelect').onchange = () => { previewBgMode = $('previewBgSelect').value; $('previewBgFile').style.display = previewBgMode === 'custom' ? 'inline-block' : 'none'; renderWmPreview(); };
 $('previewBgFile').onchange = () => { const f = $('previewBgFile').files[0]; if (!f) return; const reader = new FileReader(); reader.onload = e => { const img = new Image(); img.onload = () => { previewBgImg = img; renderWmPreview(); }; img.src = e.target.result; }; reader.readAsDataURL(f); };
 let previewDrag = null;
@@ -751,347 +594,80 @@ wmCanvas.addEventListener('pointerup', () => previewDrag = null);
 wmCanvas.addEventListener('pointercancel', () => previewDrag = null);
 
 async function loadCategories() { allCats = await api('/api/admin/categories'); renderParents(); if (currentParentId) renderSubs(); }
-function renderParents() {
-  const keyword = ($('parentSearch').value || '').trim().toLowerCase();
-  const parents = allCats.filter(c => !c.parent_id);
-  const filtered = parents.filter(c => !keyword || (c.name && c.name.toLowerCase().includes(keyword)) || (c.description && c.description.toLowerCase().includes(keyword)));
-  $('parentList').innerHTML = filtered.map(c => `<div class="item ${c.id === currentParentId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="left"><div class="cover-thumb">${c.cover ? `<img src="${c.cover}" alt="">` : '无图'}</div><div><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.subCount} 个小分类 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div></div></div><div class="row" style="flex:0 0 auto"><button class="btn gray small" data-act="edit" data-id="${c.id}">编辑</button><button class="btn gray small" data-act="del" data-id="${c.id}">删除</button></div></div>`).join('') || `<div style="color:#888;font-size:12px">${parents.length ? '没有找到相关大分类' : '还没有大分类'}</div>`;
-  $('parentList').querySelectorAll('.item').forEach(el => { el.onclick = e => { const act = e.target.dataset.act; if (act === 'del' || act === 'edit') return; selectParent(Number(el.dataset.id), el.dataset.name); }; });
-  $('parentList').querySelectorAll('[data-act=edit]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); openEditCat(Number(btn.dataset.id)); }; });
-  $('parentList').querySelectorAll('[data-act=del]').forEach(btn => { btn.onclick = async e => { e.stopPropagation(); if (!confirm('删除大分类会同时删除里面的小分类和图片，确定吗？')) return; await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' }); if (currentParentId === Number(btn.dataset.id)) { currentParentId = null; currentTargetId = null; $('subPanel').style.display = 'none'; $('imgSection').style.display = 'none'; } loadCategories(); }; });
-}
+function renderParents() { const keyword = ($('parentSearch').value || '').trim().toLowerCase(); const parents = allCats.filter(c => !c.parent_id); const filtered = parents.filter(c => !keyword || (c.name && c.name.toLowerCase().includes(keyword)) || (c.description && c.description.toLowerCase().includes(keyword))); $('parentList').innerHTML = filtered.map(c => `<div class="item ${c.id === currentParentId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="left"><div class="cover-thumb">${c.cover ? `<img src="${c.cover}" alt="">` : '无图'}</div><div><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.subCount} 个小分类 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div></div></div><div class="row" style="flex:0 0 auto"><button class="btn gray small" data-act="edit" data-id="${c.id}">编辑</button><button class="btn gray small" data-act="del" data-id="${c.id}">删除</button></div></div>`).join('') || `<div style="color:#888;font-size:12px">${parents.length ? '没有找到相关大分类' : '还没有大分类'}</div>`; $('parentList').querySelectorAll('.item').forEach(el => { el.onclick = e => { const act = e.target.dataset.act; if (act === 'del' || act === 'edit') return; selectParent(Number(el.dataset.id), el.dataset.name); }; }); $('parentList').querySelectorAll('[data-act=edit]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); openEditCat(Number(btn.dataset.id)); }; }); $('parentList').querySelectorAll('[data-act=del]').forEach(btn => { btn.onclick = async e => { e.stopPropagation(); if (!confirm('删除大分类会同时删除里面的小分类和图片，确定吗？')) return; await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' }); if (currentParentId === Number(btn.dataset.id)) { currentParentId = null; currentTargetId = null; $('subPanel').style.display = 'none'; $('imgSection').style.display = 'none'; } loadCategories(); }; }); }
 $('parentSearch').addEventListener('input', renderParents);
 function renderParentCoverPreview() { if (parentCoverData) $('parentCoverPreview').innerHTML = `<img src="${parentCoverData}" alt="">`; else $('parentCoverPreview').textContent = '无封面'; }
 $('parentCoverInput').onchange = () => { const f = $('parentCoverInput').files[0]; if (!f) return; $('parentCoverInput').value = ''; openCropper(f, '裁剪大分类封面（正方形）', 360, url => { parentCoverData = url; renderParentCoverPreview(); }); };
 $('clearCoverBtn').onclick = () => { parentCoverData = ''; renderParentCoverPreview(); };
-$('createParentBtn').onclick = async () => {
-  const name = $('parentName').value.trim(); if (!name) { $('parentMsg').textContent = '大分类名不能为空'; $('parentMsg').className = 'msg err'; return; }
-  try { await api('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name, description: $('parentDesc').value.trim(), cover: parentCoverData, parentId: null }) }); $('parentName').value = ''; $('parentDesc').value = ''; parentCoverData = ''; renderParentCoverPreview(); $('parentMsg').textContent = '大分类已创建'; $('parentMsg').className = 'msg ok'; loadCategories(); } catch (e) { $('parentMsg').textContent = e.message; $('parentMsg').className = 'msg err'; }
-};
+$('createParentBtn').onclick = async () => { const name = $('parentName').value.trim(); if (!name) { $('parentMsg').textContent = '大分类名不能为空'; $('parentMsg').className = 'msg err'; return; } try { await api('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name, description: $('parentDesc').value.trim(), cover: parentCoverData, parentId: null }) }); $('parentName').value = ''; $('parentDesc').value = ''; parentCoverData = ''; renderParentCoverPreview(); $('parentMsg').textContent = '大分类已创建'; $('parentMsg').className = 'msg ok'; loadCategories(); } catch (e) { $('parentMsg').textContent = e.message; $('parentMsg').className = 'msg err'; } };
 function selectParent(id, name) { currentParentId = id; currentParentName = name; currentTargetId = null; currentTargetName = ''; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); $('subPanel').style.display = 'block'; $('imgSection').style.display = 'none'; $('subPanelTitle').textContent = `② 【${name}】下的小分类`; $('subSearch').value = ''; renderParents(); renderSubs(); }
-function renderSubs() {
-  const keyword = ($('subSearch').value || '').trim().toLowerCase();
-  const subs = allCats.filter(c => c.parent_id === currentParentId);
-  const filtered = subs.filter(c => !keyword || (c.name && c.name.toLowerCase().includes(keyword)) || (c.description && c.description.toLowerCase().includes(keyword)));
-  $('subList').innerHTML = filtered.map(c => `<div class="item ${c.id === currentTargetId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="left"><div class="color-dot" style="background:${c.color || '#F3E9DC'}"></div><div><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张图 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div></div></div><div class="row" style="flex:0 0 auto"><button class="btn gray small" data-act="edit" data-id="${c.id}">编辑</button><button class="btn gray small" data-act="del" data-id="${c.id}">删除</button></div></div>`).join('') || `<div style="color:#888;font-size:12px">${subs.length ? '没有找到相关小分类' : '还没有小分类，先在上面新建一个'}</div>`;
-  $('subList').querySelectorAll('.item').forEach(el => { el.onclick = e => { const act = e.target.dataset.act; if (act === 'del' || act === 'edit') return; selectSub(Number(el.dataset.id), el.dataset.name); }; });
-  $('subList').querySelectorAll('[data-act=edit]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); openEditCat(Number(btn.dataset.id)); }; });
-  $('subList').querySelectorAll('[data-act=del]').forEach(btn => { btn.onclick = async e => { e.stopPropagation(); if (!confirm('删除小分类会同时删除里面的图片，确定吗？')) return; await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' }); if (currentTargetId === Number(btn.dataset.id)) { currentTargetId = null; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); $('imgSection').style.display = 'none'; } loadCategories(); }; });
-}
+function renderSubs() { const keyword = ($('subSearch').value || '').trim().toLowerCase(); const subs = allCats.filter(c => c.parent_id === currentParentId); const filtered = subs.filter(c => !keyword || (c.name && c.name.toLowerCase().includes(keyword)) || (c.description && c.description.toLowerCase().includes(keyword))); $('subList').innerHTML = filtered.map(c => `<div class="item ${c.id === currentTargetId ? 'active' : ''}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="left"><div class="color-dot" style="background:${c.color || '#F3E9DC'}"></div><div><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张图 ${c.description ? '· ' + escapeHtml(c.description) : ''}</div></div></div><div class="row" style="flex:0 0 auto"><button class="btn gray small" data-act="edit" data-id="${c.id}">编辑</button><button class="btn gray small" data-act="del" data-id="${c.id}">删除</button></div></div>`).join('') || `<div style="color:#888;font-size:12px">${subs.length ? '没有找到相关小分类' : '还没有小分类，先在上面新建一个'}</div>`; $('subList').querySelectorAll('.item').forEach(el => { el.onclick = e => { const act = e.target.dataset.act; if (act === 'del' || act === 'edit') return; selectSub(Number(el.dataset.id), el.dataset.name); }; }); $('subList').querySelectorAll('[data-act=edit]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); openEditCat(Number(btn.dataset.id)); }; }); $('subList').querySelectorAll('[data-act=del]').forEach(btn => { btn.onclick = async e => { e.stopPropagation(); if (!confirm('删除小分类会同时删除里面的图片，确定吗？')) return; await api('/api/admin/categories/' + btn.dataset.id, { method: 'DELETE' }); if (currentTargetId === Number(btn.dataset.id)) { currentTargetId = null; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); $('imgSection').style.display = 'none'; } loadCategories(); }; }); }
 $('subSearch').addEventListener('input', renderSubs);
 document.querySelectorAll('#subPanel .swatch').forEach(sw => { sw.onclick = () => { document.querySelectorAll('#subPanel .swatch').forEach(x => x.classList.remove('active')); sw.classList.add('active'); selectedSubColor = sw.dataset.color; }; });
-$('createSubBtn').onclick = async () => {
-  if (!currentParentId) return; const name = $('subName').value.trim(); if (!name) { $('subMsg').textContent = '小分类名不能为空'; $('subMsg').className = 'msg err'; return; }
-  try { await api('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name, description: $('subDesc').value.trim(), color: selectedSubColor, parentId: currentParentId }) }); $('subName').value = ''; $('subDesc').value = ''; $('subMsg').textContent = '小分类已创建'; $('subMsg').className = 'msg ok'; loadCategories(); } catch (e) { $('subMsg').textContent = e.message; $('subMsg').className = 'msg err'; }
-};
+$('createSubBtn').onclick = async () => { if (!currentParentId) return; const name = $('subName').value.trim(); if (!name) { $('subMsg').textContent = '小分类名不能为空'; $('subMsg').className = 'msg err'; return; } try { await api('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name, description: $('subDesc').value.trim(), color: selectedSubColor, parentId: currentParentId }) }); $('subName').value = ''; $('subDesc').value = ''; $('subMsg').textContent = '小分类已创建'; $('subMsg').className = 'msg ok'; loadCategories(); } catch (e) { $('subMsg').textContent = e.message; $('subMsg').className = 'msg err'; } };
 
-function openEditCat(id) {
-  const cat = allCats.find(c => c.id === id); if (!cat) return; editCat = cat; editCatColor = cat.color || '#F3E9DC'; editCoverData = cat.cover || '';
-  $('editCatName').value = cat.name; $('editCatDesc').value = cat.description || '';
-  if (cat.parent_id) { $('editCatColorWrap').style.display = 'block'; $('editCatCoverWrap').style.display = 'none'; document.querySelectorAll('#editCatColorWrap .swatch').forEach(sw => sw.classList.toggle('active', sw.dataset.color === editCatColor)); }
-  else { $('editCatColorWrap').style.display = 'none'; $('editCatCoverWrap').style.display = 'block'; if (editCoverData) $('editCoverPreview').innerHTML = `<img src="${editCoverData}" alt="">`; else $('editCoverPreview').textContent = '无封面'; }
-  $('editCatMsg').textContent = ''; $('editCatModal').classList.add('show');
-}
+function openEditCat(id) { const cat = allCats.find(c => c.id === id); if (!cat) return; editCat = cat; editCatColor = cat.color || '#F3E9DC'; editCoverData = cat.cover || ''; $('editCatName').value = cat.name; $('editCatDesc').value = cat.description || ''; if (cat.parent_id) { $('editCatColorWrap').style.display = 'block'; $('editCatCoverWrap').style.display = 'none'; document.querySelectorAll('#editCatColorWrap .swatch').forEach(sw => sw.classList.toggle('active', sw.dataset.color === editCatColor)); } else { $('editCatColorWrap').style.display = 'none'; $('editCatCoverWrap').style.display = 'block'; if (editCoverData) $('editCoverPreview').innerHTML = `<img src="${editCoverData}" alt="">`; else $('editCoverPreview').textContent = '无封面'; } $('editCatMsg').textContent = ''; $('editCatModal').classList.add('show'); }
 document.querySelectorAll('#editCatColorWrap .swatch').forEach(sw => { sw.onclick = () => { document.querySelectorAll('#editCatColorWrap .swatch').forEach(x => x.classList.remove('active')); sw.classList.add('active'); editCatColor = sw.dataset.color; }; });
 $('editCoverInput').onchange = () => { const f = $('editCoverInput').files[0]; if (!f) return; $('editCoverInput').value = ''; openCropper(f, '裁剪大分类封面（正方形）', 360, url => { editCoverData = url; $('editCoverPreview').innerHTML = `<img src="${editCoverData}" alt="">`; }); };
 $('cancelEditCatBtn').onclick = () => $('editCatModal').classList.remove('show');
-$('saveEditCatBtn').onclick = async () => {
-  if (!editCat) return; const name = $('editCatName').value.trim(); if (!name) { $('editCatMsg').textContent = '名称不能为空'; $('editCatMsg').className = 'msg err'; return; }
-  try { const payload = { name, description: $('editCatDesc').value.trim() }; if (editCat.parent_id) payload.color = editCatColor; else payload.cover = editCoverData; await api('/api/admin/categories/' + editCat.id, { method: 'PUT', body: JSON.stringify(payload) }); $('editCatModal').classList.remove('show'); await loadCategories(); if (currentParentId) renderSubs(); } catch (e) { $('editCatMsg').textContent = e.message; $('editCatMsg').className = 'msg err'; }
-};
+$('saveEditCatBtn').onclick = async () => { if (!editCat) return; const name = $('editCatName').value.trim(); if (!name) { $('editCatMsg').textContent = '名称不能为空'; $('editCatMsg').className = 'msg err'; return; } try { const payload = { name, description: $('editCatDesc').value.trim() }; if (editCat.parent_id) payload.color = editCatColor; else payload.cover = editCoverData; await api('/api/admin/categories/' + editCat.id, { method: 'PUT', body: JSON.stringify(payload) }); $('editCatModal').classList.remove('show'); await loadCategories(); if (currentParentId) renderSubs(); } catch (e) { $('editCatMsg').textContent = e.message; $('editCatMsg').className = 'msg err'; } };
 
-document.querySelectorAll('input[name=uploadMode]').forEach(r => { r.onchange = () => { const mode = document.querySelector('input[name=uploadMode]:checked').value; $('sameUploadArea').style.display = mode === 'same' ? 'block' : 'none'; $('separateUploadArea').style.display = mode === 'separate' ? 'block' : 'none'; }; });
+$('modeSameBtn').onclick = () => { uploadMode = 'same'; $('modeSameBtn').classList.add('active'); $('modeSeparateBtn').classList.remove('active'); $('sameUploadArea').style.display = 'block'; $('separateUploadArea').style.display = 'none'; };
+$('modeSeparateBtn').onclick = () => { uploadMode = 'separate'; $('modeSeparateBtn').classList.add('active'); $('modeSameBtn').classList.remove('active'); $('separateUploadArea').style.display = 'block'; $('sameUploadArea').style.display = 'none'; };
 
 function selectSub(id, name) { currentTargetId = id; currentTargetName = name; imgFilter = 'all'; clearSelection(); updateFilterButtons(); $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`; $('imgSection').style.display = 'block'; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); renderSubs(); loadImages(); }
 $('fileInput').onchange = () => { if (!currentTargetId) { alert('请先点选一个小分类'); $('fileInput').value = ''; return; } const files = Array.from($('fileInput').files).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })); pendingFiles = files.map(f => ({ file: f, pwd: randomPwd(), price: '' })); renderPending(); };
 function renderPending() { const table = $('pendingTable'), btn = $('uploadBtn'), randomBtn = $('randomPwdBtn'); if (!pendingFiles.length) { table.style.display = 'none'; btn.style.display = 'none'; randomBtn.style.display = 'none'; $('pendingTbody').innerHTML = ''; return; } table.style.display = 'table'; btn.style.display = 'inline-block'; randomBtn.style.display = 'inline-block'; $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `<tr><td>待定 ${idx + 1}</td><td>${escapeHtml(item.file.name)}</td><td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td><td><input class="pwd-input" data-price-idx="${idx}" value="${escapeHtml(item.price)}" placeholder="价格"></td></tr>`).join(''); $('pendingTbody').querySelectorAll('input[data-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; }; }); $('pendingTbody').querySelectorAll('input[data-price-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.priceIdx)].price = e.target.value; }; }); }
 $('randomPwdBtn').onclick = () => { pendingFiles.forEach(item => item.pwd = randomPwd()); renderPending(); };
 async function loadRawAsImage(imgId) { const r = await fetch('/api/admin/images/' + imgId + '/raw', { headers: adminHeaders() }); if (!r.ok) throw new Error('读取原图失败'); const blob = await r.blob(); const objUrl = URL.createObjectURL(blob); try { return await loadImg(objUrl); } finally { URL.revokeObjectURL(objUrl); } }
-async function uploadOneBatch(batch, comboId, onStatus) {
-  const previews = [];
-  for (const item of batch) { if (onStatus) onStatus(`正在生成预览图：${item.file.name}`); const objUrl = URL.createObjectURL(item.file); try { const dataUrl = await renderPreviewDataUrl(objUrl, comboId, 800); previews.push(dataUrl); } catch (e) { previews.push(''); } finally { URL.revokeObjectURL(objUrl); } }
-  const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batch.map(x => x.pwd.trim()))); fd.append('prices', JSON.stringify(batch.map(x => (x.price || '').trim()))); fd.append('previews', JSON.stringify(previews)); fd.append('watermarkComboIds', JSON.stringify(batch.map(() => comboId || ''))); batch.forEach(item => fd.append('files', item.file));
-  let r; try { r = await fetch('/api/admin/images/upload', { method: 'POST', headers: adminHeaders(), body: fd }); } catch (netErr) { return { successItems: [], errors: batch.map(it => `${it.file.name}：网络异常 ${netErr.message || ''}`) }; }
-  const text = await r.text(); let d = null; try { d = JSON.parse(text); } catch (e) {}
-  if (!r.ok || !d || !d.ok) { if (batch.length > 1) { const mid = Math.ceil(batch.length / 2); if (onStatus) onStatus(`这批 ${batch.length} 张被拒绝，自动拆成小批重试…`); const left = await uploadOneBatch(batch.slice(0, mid), comboId, onStatus); const right = await uploadOneBatch(batch.slice(mid), comboId, onStatus); return { successItems: [...left.successItems, ...right.successItems], errors: [...left.errors, ...right.errors] }; } const errMsg = (d && d.error) ? d.error : (r.status === 413 ? '单张图片或请求体积超过限制（HTTP 413）' : `上传失败（HTTP ${r.status}）`); return { successItems: [], errors: [`${batch[0].file.name}：${errMsg}`] }; }
-  return { successItems: batch, errors: [] };
-}
-$('uploadBtn').onclick = async () => {
-  if (!currentTargetId) return; const btn = $('uploadBtn'); if (btn.disabled) return; btn.disabled = true;
-  pendingFiles.forEach(item => { if (!item.pwd.trim()) item.pwd = randomPwd(); }); renderPending();
-  const comboId = $('uploadComboSelect').value; const BATCH_SIZE = 3; const total = pendingFiles.length; let successCount = 0; const allErrors = [];
-  $('uploadMsg').textContent = `共 ${total} 张，自动分批上传，先为“待上架”…`; $('uploadMsg').className = 'msg';
-  try {
-    const queue = pendingFiles.slice(); const chunks = []; for (let i = 0; i < queue.length; i += BATCH_SIZE) chunks.push(queue.slice(i, i + BATCH_SIZE));
-    for (let i = 0; i < chunks.length; i++) { $('uploadMsg').textContent = `上传中：已成功 ${successCount}/${total}，第 ${i + 1}/${chunks.length} 批…`; const res = await uploadOneBatch(chunks[i], comboId, statusText => { $('uploadMsg').textContent = `上传中（已成功 ${successCount}/${total}）：${statusText}`; }); if (res.successItems.length) { successCount += res.successItems.length; pendingFiles = pendingFiles.filter(item => !res.successItems.includes(item)); renderPending(); } if (res.errors.length) allErrors.push(...res.errors); }
-    if (allErrors.length) { $('uploadMsg').textContent = `完成：成功 ${successCount} 张，失败 ${allErrors.length} 张。\n` + allErrors.join('\n'); $('uploadMsg').className = 'msg err'; } else { $('uploadMsg').textContent = `全部上传完成，共 ${successCount} 张。当前为“待上架”，调好后再上架。`; $('uploadMsg').className = 'msg ok'; pendingFiles = []; $('fileInput').value = ''; renderPending(); }
-    loadImages(); loadCategories();
-  } catch (e) { $('uploadMsg').textContent = '上传中断：' + e.message; $('uploadMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; }
-};
+async function uploadOneBatch(batch, comboId, onStatus) { const previews = []; for (const item of batch) { if (onStatus) onStatus(`正在生成预览图：${item.file.name}`); const objUrl = URL.createObjectURL(item.file); try { const dataUrl = await renderPreviewDataUrl(objUrl, comboId, 800); previews.push(dataUrl); } catch (e) { previews.push(''); } finally { URL.revokeObjectURL(objUrl); } } const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batch.map(x => x.pwd.trim()))); fd.append('prices', JSON.stringify(batch.map(x => (x.price || '').trim()))); fd.append('previews', JSON.stringify(previews)); fd.append('watermarkComboIds', JSON.stringify(batch.map(() => comboId || ''))); batch.forEach(item => fd.append('files', item.file)); let r; try { r = await fetch('/api/admin/images/upload', { method: 'POST', headers: adminHeaders(), body: fd }); } catch (netErr) { return { successItems: [], errors: batch.map(it => `${it.file.name}：网络异常 ${netErr.message || ''}`) }; } const text = await r.text(); let d = null; try { d = JSON.parse(text); } catch (e) {} if (!r.ok || !d || !d.ok) { if (batch.length > 1) { const mid = Math.ceil(batch.length / 2); if (onStatus) onStatus(`这批 ${batch.length} 张被拒绝，自动拆成小批重试…`); const left = await uploadOneBatch(batch.slice(0, mid), comboId, onStatus); const right = await uploadOneBatch(batch.slice(mid), comboId, onStatus); return { successItems: [...left.successItems, ...right.successItems], errors: [...left.errors, ...right.errors] }; } const errMsg = (d && d.error) ? d.error : (r.status === 413 ? '单张图片或请求体积超过限制（HTTP 413）' : `上传失败（HTTP ${r.status}）`); return { successItems: [], errors: [`${batch[0].file.name}：${errMsg}`] }; } return { successItems: batch, errors: [] }; }
+$('uploadBtn').onclick = async () => { if (!currentTargetId) return; const btn = $('uploadBtn'); if (btn.disabled) return; btn.disabled = true; pendingFiles.forEach(item => { if (!item.pwd.trim()) item.pwd = randomPwd(); }); renderPending(); const comboId = $('uploadComboSelect').value; const BATCH_SIZE = 3; const total = pendingFiles.length; let successCount = 0; const allErrors = []; $('uploadMsg').textContent = `共 ${total} 张，自动分批上传，先为“待上架”…`; $('uploadMsg').className = 'msg'; try { const queue = pendingFiles.slice(); const chunks = []; for (let i = 0; i < queue.length; i += BATCH_SIZE) chunks.push(queue.slice(i, i + BATCH_SIZE)); for (let i = 0; i < chunks.length; i++) { $('uploadMsg').textContent = `上传中：已成功 ${successCount}/${total}，第 ${i + 1}/${chunks.length} 批…`; const res = await uploadOneBatch(chunks[i], comboId, statusText => { $('uploadMsg').textContent = `上传中（已成功 ${successCount}/${total}）：${statusText}`; }); if (res.successItems.length) { successCount += res.successItems.length; pendingFiles = pendingFiles.filter(item => !res.successItems.includes(item)); renderPending(); } if (res.errors.length) allErrors.push(...res.errors); } if (allErrors.length) { $('uploadMsg').textContent = `完成：成功 ${successCount} 张，失败 ${allErrors.length} 张。\n` + allErrors.join('\n'); $('uploadMsg').className = 'msg err'; } else { $('uploadMsg').textContent = `全部上传完成，共 ${successCount} 张。当前为“待上架”，调好后再上架。`; $('uploadMsg').className = 'msg ok'; pendingFiles = []; $('fileInput').value = ''; renderPending(); } loadImages(); loadCategories(); } catch (e) { $('uploadMsg').textContent = '上传中断：' + e.message; $('uploadMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; } };
 
 function revokePairPreviewUrls() { pairPreviewUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} }); pairPreviewUrls = []; }
 $('displayFileInput').onchange = () => buildPairs();
 $('claimFileInput').onchange = () => buildPairs();
 $('buildPairsBtn').onclick = () => buildPairs();
-function buildPairs() {
-  const displayFiles = Array.from($('displayFileInput').files || []).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
-  const claimFiles = Array.from($('claimFileInput').files || []).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
-  $('separateMsg').textContent = '';
-  if (!displayFiles.length || !claimFiles.length) { pendingPairs = []; renderPairs(); return; }
-  if (displayFiles.length !== claimFiles.length) { $('separateMsg').textContent = `展示图 ${displayFiles.length} 张，领取图 ${claimFiles.length} 张，数量不一致`; $('separateMsg').className = 'msg err'; pendingPairs = []; renderPairs(); return; }
-  pendingPairs = displayFiles.map((d, i) => ({ displayFile: d, claimFile: claimFiles[i], pwd: randomPwd(), price: '' }));
-  renderPairs();
-}
-function renderPairs() {
-  const table = $('separatePairTable'), btn = $('separateUploadBtn'), tbody = $('separatePairTbody');
-  revokePairPreviewUrls();
-  if (!pendingPairs.length) { table.style.display = 'none'; btn.style.display = 'none'; tbody.innerHTML = ''; return; }
-  table.style.display = 'table'; btn.style.display = 'inline-block';
-  tbody.innerHTML = pendingPairs.map((p, idx) => {
-    const dUrl = URL.createObjectURL(p.displayFile); const cUrl = URL.createObjectURL(p.claimFile); pairPreviewUrls.push(dUrl, cUrl);
-    return `<tr><td>${idx + 1}</td><td><div class="pair-cell"><img class="pair-thumb" src="${dUrl}" alt=""><div class="pair-name">${escapeHtml(p.displayFile.name)}</div></div></td><td><div class="pair-cell"><img class="pair-thumb" src="${cUrl}" alt=""><div class="pair-name">${escapeHtml(p.claimFile.name)}</div></div></td><td><input class="pwd-input" data-pair="${idx}" value="${escapeHtml(p.pwd)}"></td><td><input class="pwd-input" data-pair-price="${idx}" value="${escapeHtml(p.price || '')}" placeholder="价格"></td></tr>`;
-  }).join('');
-  tbody.querySelectorAll('input[data-pair]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pair)].pwd = e.target.value; }; });
-  tbody.querySelectorAll('input[data-pair-price]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pairPrice)].price = e.target.value; }; });
-}
-async function uploadSeparateOneBatch(batchPairs, onStatus) {
-  const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batchPairs.map(x => x.pwd.trim()))); fd.append('prices', JSON.stringify(batchPairs.map(x => (x.price || '').trim())));
-  batchPairs.forEach(p => fd.append('displayFiles', p.displayFile)); batchPairs.forEach(p => fd.append('claimFiles', p.claimFile));
-  let r; try { r = await fetch('/api/admin/images/upload-separate', { method: 'POST', headers: adminHeaders(), body: fd }); } catch (netErr) { return { successPairs: [], errors: batchPairs.map(p => `${p.claimFile.name}：网络异常 ${netErr.message || ''}`) }; }
-  const text = await r.text(); let d = null; try { d = JSON.parse(text); } catch (e) {}
-  if (!r.ok || !d || !d.ok) {
-    if (batchPairs.length > 1) { const mid = Math.ceil(batchPairs.length / 2); if (onStatus) onStatus(`这批 ${batchPairs.length} 对被拒绝，自动拆小批重试…`); const left = await uploadSeparateOneBatch(batchPairs.slice(0, mid), onStatus); const right = await uploadSeparateOneBatch(batchPairs.slice(mid), onStatus); return { successPairs: [...left.successPairs, ...right.successPairs], errors: [...left.errors, ...right.errors] }; }
-    const errMsg = (d && d.error) ? d.error : (r.status === 413 ? '请求体积超过限制（HTTP 413）' : `上传失败（HTTP ${r.status}）`);
-    return { successPairs: [], errors: [`${batchPairs[0].claimFile.name}：${errMsg}`] };
-  }
-  return { successPairs: batchPairs, errors: [] };
-}
-$('separateUploadBtn').onclick = async () => {
-  if (!currentTargetId) return; if (!pendingPairs.length) { $('separateMsg').textContent = '请先生成配对列表'; $('separateMsg').className = 'msg err'; return; }
-  const btn = $('separateUploadBtn'); if (btn.disabled) return; btn.disabled = true;
-  pendingPairs.forEach(p => { if (!p.pwd.trim()) p.pwd = randomPwd(); }); renderPairs();
-  const BATCH_SIZE = 3; const total = pendingPairs.length; let successCount = 0; const allErrors = [];
-  $('separateMsg').textContent = `共 ${total} 对，自动分批上传，先为“待上架”…`; $('separateMsg').className = 'msg';
-  try {
-    const queue = pendingPairs.slice(); const chunks = []; for (let i = 0; i < queue.length; i += BATCH_SIZE) chunks.push(queue.slice(i, i + BATCH_SIZE));
-    for (let i = 0; i < chunks.length; i++) { $('separateMsg').textContent = `上传中：已成功 ${successCount}/${total}，第 ${i + 1}/${chunks.length} 批…`; const res = await uploadSeparateOneBatch(chunks[i], statusText => { $('separateMsg').textContent = `上传中（已成功 ${successCount}/${total}）：${statusText}`; }); if (res.successPairs.length) { successCount += res.successPairs.length; pendingPairs = pendingPairs.filter(p => !res.successPairs.includes(p)); renderPairs(); } if (res.errors.length) allErrors.push(...res.errors); }
-    if (allErrors.length) { $('separateMsg').textContent = `完成：成功 ${successCount} 对，失败 ${allErrors.length} 对。\n` + allErrors.join('\n'); $('separateMsg').className = 'msg err'; } else { $('separateMsg').textContent = `全部上传完成，共 ${successCount} 对。当前为“待上架”。`; $('separateMsg').className = 'msg ok'; pendingPairs = []; $('displayFileInput').value = ''; $('claimFileInput').value = ''; renderPairs(); }
-    loadImages(); loadCategories();
-  } catch (e) { $('separateMsg').textContent = '上传中断：' + e.message; $('separateMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; }
-};
+function buildPairs() { const displayFiles = Array.from($('displayFileInput').files || []).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })); const claimFiles = Array.from($('claimFileInput').files || []).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })); $('separateMsg').textContent = ''; if (!displayFiles.length || !claimFiles.length) { pendingPairs = []; renderPairs(); return; } if (displayFiles.length !== claimFiles.length) { $('separateMsg').textContent = `展示图 ${displayFiles.length} 张，领取图 ${claimFiles.length} 张，数量不一致`; $('separateMsg').className = 'msg err'; pendingPairs = []; renderPairs(); return; } pendingPairs = displayFiles.map((d, i) => ({ displayFile: d, claimFile: claimFiles[i], pwd: randomPwd(), price: '' })); renderPairs(); }
+function renderPairs() { const table = $('separatePairTable'), btn = $('separateUploadBtn'), tbody = $('separatePairTbody'); revokePairPreviewUrls(); if (!pendingPairs.length) { table.style.display = 'none'; btn.style.display = 'none'; tbody.innerHTML = ''; return; } table.style.display = 'table'; btn.style.display = 'inline-block'; tbody.innerHTML = pendingPairs.map((p, idx) => { const dUrl = URL.createObjectURL(p.displayFile); const cUrl = URL.createObjectURL(p.claimFile); pairPreviewUrls.push(dUrl, cUrl); return `<tr><td>${idx + 1}</td><td><div class="pair-cell"><img class="pair-thumb" src="${dUrl}" alt=""><div class="pair-name">${escapeHtml(p.displayFile.name)}</div></div></td><td><div class="pair-cell"><img class="pair-thumb" src="${cUrl}" alt=""><div class="pair-name">${escapeHtml(p.claimFile.name)}</div></div></td><td><input class="pwd-input" data-pair="${idx}" value="${escapeHtml(p.pwd)}"></td><td><input class="pwd-input" data-pair-price="${idx}" value="${escapeHtml(p.price || '')}" placeholder="价格"></td></tr>`; }).join(''); tbody.querySelectorAll('input[data-pair]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pair)].pwd = e.target.value; }; }); tbody.querySelectorAll('input[data-pair-price]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pairPrice)].price = e.target.value; }; }); }
+async function uploadSeparateOneBatch(batchPairs, onStatus) { const fd = new FormData(); fd.append('categoryId', currentTargetId); fd.append('passwords', JSON.stringify(batchPairs.map(x => x.pwd.trim()))); fd.append('prices', JSON.stringify(batchPairs.map(x => (x.price || '').trim()))); batchPairs.forEach(p => fd.append('displayFiles', p.displayFile)); batchPairs.forEach(p => fd.append('claimFiles', p.claimFile)); let r; try { r = await fetch('/api/admin/images/upload-separate', { method: 'POST', headers: adminHeaders(), body: fd }); } catch (netErr) { return { successPairs: [], errors: batchPairs.map(p => `${p.claimFile.name}：网络异常 ${netErr.message || ''}`) }; } const text = await r.text(); let d = null; try { d = JSON.parse(text); } catch (e) {} if (!r.ok || !d || !d.ok) { if (batchPairs.length > 1) { const mid = Math.ceil(batchPairs.length / 2); if (onStatus) onStatus(`这批 ${batchPairs.length} 对被拒绝，自动拆小批重试…`); const left = await uploadSeparateOneBatch(batchPairs.slice(0, mid), onStatus); const right = await uploadSeparateOneBatch(batchPairs.slice(mid), onStatus); return { successPairs: [...left.successPairs, ...right.successPairs], errors: [...left.errors, ...right.errors] }; } const errMsg = (d && d.error) ? d.error : (r.status === 413 ? '请求体积超过限制（HTTP 413）' : `上传失败（HTTP ${r.status}）`); return { successPairs: [], errors: [`${batchPairs[0].claimFile.name}：${errMsg}`] }; } return { successPairs: batchPairs, errors: [] }; }
+$('separateUploadBtn').onclick = async () => { if (!currentTargetId) return; if (!pendingPairs.length) { $('separateMsg').textContent = '请先生成配对列表'; $('separateMsg').className = 'msg err'; return; } const btn = $('separateUploadBtn'); if (btn.disabled) return; btn.disabled = true; pendingPairs.forEach(p => { if (!p.pwd.trim()) p.pwd = randomPwd(); }); renderPairs(); const BATCH_SIZE = 3; const total = pendingPairs.length; let successCount = 0; const allErrors = []; $('separateMsg').textContent = `共 ${total} 对，自动分批上传，先为“待上架”…`; $('separateMsg').className = 'msg'; try { const queue = pendingPairs.slice(); const chunks = []; for (let i = 0; i < queue.length; i += BATCH_SIZE) chunks.push(queue.slice(i, i + BATCH_SIZE)); for (let i = 0; i < chunks.length; i++) { $('separateMsg').textContent = `上传中：已成功 ${successCount}/${total}，第 ${i + 1}/${chunks.length} 批…`; const res = await uploadSeparateOneBatch(chunks[i], statusText => { $('separateMsg').textContent = `上传中（已成功 ${successCount}/${total}）：${statusText}`; }); if (res.successPairs.length) { successCount += res.successPairs.length; pendingPairs = pendingPairs.filter(p => !res.successPairs.includes(p)); renderPairs(); } if (res.errors.length) allErrors.push(...res.errors); } if (allErrors.length) { $('separateMsg').textContent = `完成：成功 ${successCount} 对，失败 ${allErrors.length} 对。\n` + allErrors.join('\n'); $('separateMsg').className = 'msg err'; } else { $('separateMsg').textContent = `全部上传完成，共 ${successCount} 对。展示图已存为预览图，领取图已存为原图。当前为“待上架”。`; $('separateMsg').className = 'msg ok'; pendingPairs = []; $('displayFileInput').value = ''; $('claimFileInput').value = ''; renderPairs(); } loadImages(); loadCategories(); } catch (e) { $('separateMsg').textContent = '上传中断：' + e.message; $('separateMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; } };
 
-function initImgSortable() {
-  if (imgSortable) { try { imgSortable.destroy(); } catch (e) {} imgSortable = null; }
-  const el = $('imgGrid');
-  if (window.Sortable && el) {
-    imgSortable = Sortable.create(el, {
-      animation: 150, handle: '.drag-handle', delay: 180, delayOnTouchOnly: true, touchStartThreshold: 6,
-      onEnd: async () => {
-        const order = Array.from(el.children).map(c => Number(c.dataset.id));
-        try { await api('/api/admin/categories/' + currentTargetId + '/reorder', { method: 'PUT', body: JSON.stringify({ order }) }); await loadImages(); } catch (e) { alert(e.message); loadImages(); }
-      }
-    });
-  }
-}
-
-function clearSelection() {
-  selectedImgIds.clear();
-  $('imgGrid').querySelectorAll('.img-card').forEach(card => { const cb = card.querySelector('.img-sel-cb'); if (cb) cb.checked = false; card.classList.remove('selected-card'); });
-  updateBatchDeleteUI();
-}
-function updateBatchDeleteUI() {
-  const count = selectedImgIds.size; const total = currentImages.length;
-  const btn = $('batchDeleteBtn'); if (btn) { btn.disabled = count === 0; btn.textContent = count ? `批量删除(${count})` : '批量删除'; }
-  const clearBtn = $('clearSelectionBtn'); if (clearBtn) clearBtn.disabled = count === 0;
-  const allBtn = $('selectAllBtn'); if (allBtn) allBtn.textContent = (total > 0 && count === total) ? '取消全选' : '全选';
-  const floatBar = $('batchFloatingBar'); if (floatBar) floatBar.style.display = count > 0 ? 'flex' : 'none';
-  const fc = $('floatingCount'); if (fc) fc.textContent = count;
-}
-$('selectAllBtn').onclick = () => {
-  if (!currentImages.length) return;
-  if (selectedImgIds.size === currentImages.length) selectedImgIds.clear(); else currentImages.forEach(i => selectedImgIds.add(i.id));
-  $('imgGrid').querySelectorAll('.img-card').forEach(card => { const id = Number(card.dataset.id); const cb = card.querySelector('.img-sel-cb'); const sel = selectedImgIds.has(id); if (cb) cb.checked = sel; card.classList.toggle('selected-card', sel); });
-  updateBatchDeleteUI();
-};
+function initImgSortable() { if (imgSortable) { try { imgSortable.destroy(); } catch (e) {} imgSortable = null; } const el = $('imgGrid'); if (window.Sortable && el) { imgSortable = Sortable.create(el, { animation: 150, handle: '.drag-handle', delay: 180, delayOnTouchOnly: true, touchStartThreshold: 6, onEnd: async () => { const order = Array.from(el.children).map(c => Number(c.dataset.id)); try { await api('/api/admin/categories/' + currentTargetId + '/reorder', { method: 'PUT', body: JSON.stringify({ order }) }); await loadImages(); } catch (e) { alert(e.message); loadImages(); } } }); } }
+function clearSelection() { selectedImgIds.clear(); $('imgGrid').querySelectorAll('.img-card').forEach(card => { const cb = card.querySelector('.img-sel-cb'); if (cb) cb.checked = false; card.classList.remove('selected-card'); }); updateBatchDeleteUI(); }
+function updateBatchDeleteUI() { const count = selectedImgIds.size; const total = currentImages.length; const btn = $('batchDeleteBtn'); if (btn) { btn.disabled = count === 0; btn.textContent = count ? `批量删除(${count})` : '批量删除'; } const clearBtn = $('clearSelectionBtn'); if (clearBtn) clearBtn.disabled = count === 0; const allBtn = $('selectAllBtn'); if (allBtn) allBtn.textContent = (total > 0 && count === total) ? '取消全选' : '全选'; const floatBar = $('batchFloatingBar'); if (floatBar) floatBar.style.display = count > 0 ? 'flex' : 'none'; const fc = $('floatingCount'); if (fc) fc.textContent = count; }
+$('selectAllBtn').onclick = () => { if (!currentImages.length) return; if (selectedImgIds.size === currentImages.length) selectedImgIds.clear(); else currentImages.forEach(i => selectedImgIds.add(i.id)); $('imgGrid').querySelectorAll('.img-card').forEach(card => { const id = Number(card.dataset.id); const cb = card.querySelector('.img-sel-cb'); const sel = selectedImgIds.has(id); if (cb) cb.checked = sel; card.classList.toggle('selected-card', sel); }); updateBatchDeleteUI(); };
 $('clearSelectionBtn').onclick = clearSelection;
 $('floatExitBtn').onclick = clearSelection;
 function openBatchDeleteModal() { if (!selectedImgIds.size) return; $('batchDeleteMsg').textContent = `当前选中 ${selectedImgIds.size} 张图片。删除后剩余图片编号会自动重排。`; $('batchDeleteModal').classList.add('show'); }
 $('batchDeleteBtn').onclick = openBatchDeleteModal;
 $('floatDeleteBtn').onclick = openBatchDeleteModal;
 $('cancelBatchDeleteBtn').onclick = () => { $('batchDeleteModal').classList.remove('show'); clearSelection(); };
-$('confirmBatchDeleteBtn').onclick = async () => {
-  $('batchDeleteModal').classList.remove('show'); if (!selectedImgIds.size) return;
-  const total = selectedImgIds.size; let done = 0;
-  $('batchWmMsg').textContent = `正在删除 0/${total}…`; $('batchWmMsg').className = 'msg';
-  try {
-    const ids = Array.from(selectedImgIds);
-    for (const id of ids) { await api('/api/admin/images/' + id, { method: 'DELETE' }); selectedImgIds.delete(id); done++; $('batchWmMsg').textContent = `正在删除 ${done}/${total}…`; }
-    $('batchWmMsg').textContent = `已删除 ${done} 张图片，编号已重排`; $('batchWmMsg').className = 'msg ok';
-    await loadImages(); await loadCategories();
-  } catch (e) { $('batchWmMsg').textContent = '批量删除中断：' + e.message; $('batchWmMsg').className = 'msg err'; await loadImages(); await loadCategories(); }
-  finally { updateBatchDeleteUI(); }
-};
+$('confirmBatchDeleteBtn').onclick = async () => { $('batchDeleteModal').classList.remove('show'); if (!selectedImgIds.size) return; const total = selectedImgIds.size; let done = 0; $('batchWmMsg').textContent = `正在删除 0/${total}…`; $('batchWmMsg').className = 'msg'; try { const ids = Array.from(selectedImgIds); for (const id of ids) { await api('/api/admin/images/' + id, { method: 'DELETE' }); selectedImgIds.delete(id); done++; $('batchWmMsg').textContent = `正在删除 ${done}/${total}…`; } $('batchWmMsg').textContent = `已删除 ${done} 张图片，编号已重排`; $('batchWmMsg').className = 'msg ok'; await loadImages(); await loadCategories(); } catch (e) { $('batchWmMsg').textContent = '批量删除中断：' + e.message; $('batchWmMsg').className = 'msg err'; await loadImages(); await loadCategories(); } finally { updateBatchDeleteUI(); } };
 
-function updateFilterButtons() {
-  document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.toggle('active-filter', btn.dataset.filter === imgFilter));
-}
+function updateFilterButtons() { document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.toggle('active-filter', btn.dataset.filter === imgFilter)); }
 function imageIsSold(i) { return !!(i.sold || i.claimed); }
-function applyImageFilter(imgs) {
-  if (imgFilter === 'sold') return imgs.filter(i => imageIsSold(i));
-  if (imgFilter === 'onsale') return imgs.filter(i => i.enabled && !imageIsSold(i));
-  if (imgFilter === 'draft') return imgs.filter(i => i.draft && !imageIsSold(i));
-  if (imgFilter === 'off') return imgs.filter(i => !i.enabled && !i.draft && !imageIsSold(i));
-  return imgs;
-}
-document.querySelectorAll('.filter-btn').forEach(btn => {
-  btn.onclick = () => { imgFilter = btn.dataset.filter || 'all'; clearSelection(); updateFilterButtons(); renderImages(); };
-});
+function applyImageFilter(imgs) { if (imgFilter === 'sold') return imgs.filter(i => imageIsSold(i)); if (imgFilter === 'onsale') return imgs.filter(i => i.enabled && !imageIsSold(i)); if (imgFilter === 'draft') return imgs.filter(i => i.draft && !imageIsSold(i)); if (imgFilter === 'off') return imgs.filter(i => !i.enabled && !i.draft && !imageIsSold(i)); return imgs; }
+document.querySelectorAll('.filter-btn').forEach(btn => { btn.onclick = () => { imgFilter = btn.dataset.filter || 'all'; clearSelection(); updateFilterButtons(); renderImages(); }; });
 
-function renderImages() {
-  const grid = $('imgGrid'); if (!currentTargetId) { grid.innerHTML = ''; return; }
-  const total = currentImages.length; const soldCount = currentImages.filter(i => imageIsSold(i)).length;
-  $('soldSummary').textContent = `共 ${total} 张，已售出 ${soldCount} 张`;
-  const list = applyImageFilter(currentImages);
-  if (!list.length) { grid.innerHTML = '<div style="color:#888;font-size:12px;grid-column:1/-1">当前筛选下没有图片</div>'; updateBatchDeleteUI(); return; }
-  grid.innerHTML = list.map(i => {
-    const sold = imageIsSold(i);
-    let statusHtml = '';
-    if (sold) statusHtml = '<span class="sold-tag">已售</span>';
-    else if (i.draft) statusHtml = '<span class="draft-tag">待上架</span>';
-    else statusHtml = `<span>${i.enabled ? '在售' : '下架'}</span>`;
-    const toggleText = i.enabled ? '下架' : '上架';
-    const toggleClass = i.enabled ? 'gray' : (i.draft ? 'green' : 'gray');
-    const isSel = selectedImgIds.has(i.id);
-    const lastWechat = i.last_claim_wechat ? (' · ' + i.last_claim_wechat) : '';
-    return `
-    <div class="img-card ${i.draft && !sold ? 'draft-card' : ''} ${sold ? 'sold-card' : ''} ${isSel ? 'selected-card' : ''}" data-id="${i.id}">
-      <div class="drag-handle" title="按住拖动排序">⋮⋮</div>
-      <label class="sel-box" title="多选"><input type="checkbox" class="img-sel-cb" data-id="${i.id}" ${isSel ? 'checked' : ''}></label>
-      <img class="thumb" src="/api/preview/${i.id}?t=${Date.now()}" data-act="edit" data-id="${i.id}" alt="">
-      <div class="body">
-        <div class="line1"><span>#${i.number}</span>${statusHtml}</div>
-        <div class="line2">密:${escapeHtml(i.plain_password || '')} 价:${escapeHtml(formatPrice(i.price))}</div>
-        <div class="line3">领:${i.claim_count || 0}次${escapeHtml(lastWechat)}</div>
-        <div class="btns">
-          <button class="btn small" data-act="copy" data-id="${i.id}">复制</button>
-          <button class="btn small gray" data-act="price" data-id="${i.id}">改价</button>
-          <button class="btn small gray" data-act="wm" data-id="${i.id}">水印</button>
-          <button class="btn small ${toggleClass}" data-act="toggle" data-id="${i.id}">${toggleText}</button>
-          <button class="btn small danger" data-act="del" data-id="${i.id}">删除</button>
-        </div>
-      </div>
-    </div>`;
-  }).join('');
-  grid.querySelectorAll('.img-sel-cb').forEach(cb => { cb.onchange = e => { e.stopPropagation(); const id = Number(cb.dataset.id); if (cb.checked) selectedImgIds.add(id); else selectedImgIds.delete(id); const card = cb.closest('.img-card'); if (card) card.classList.toggle('selected-card', cb.checked); updateBatchDeleteUI(); }; });
-  grid.querySelectorAll('.sel-box').forEach(box => { box.onclick = e => e.stopPropagation(); });
-  grid.querySelectorAll('[data-act]').forEach(el => { el.onclick = async e => {
-    const act = el.dataset.act; const id = Number(el.dataset.id);
-    if (act === 'edit') { openImgEdit(id); return; }
-    if (act === 'copy') {
-      const item = currentImages.find(x => x.id === id); if (!item) return;
-      const text = `店铺ID：${me.shop_id}\n分类：${currentParentName} / ${currentTargetName}\n网站：${location.origin}\n编号：${item.number}\n密码：${item.plain_password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`;
-      copyText(text, el, async () => {
-        try {
-          await api('/api/admin/images/' + id + '/unpublish', { method: 'PUT' });
-          $('batchWmMsg').textContent = `已复制编号 ${item.number} 的领取信息，并已自动下架`;
-          $('batchWmMsg').className = 'msg ok';
-          await loadImages();
-          await loadCategories();
-        } catch (err) {
-          $('batchWmMsg').textContent = '复制成功，但自动下架失败：' + err.message;
-          $('batchWmMsg').className = 'msg err';
-        }
-      });
-    }
-    else if (act === 'price') { const item = currentImages.find(x => x.id === id); const v = prompt('输入这张图的价格（留空=未定价）', item ? (item.price || '') : ''); if (v === null) return; try { await api('/api/admin/images/' + id + '/price', { method: 'PUT', body: JSON.stringify({ price: v }) }); loadImages(); } catch (e) { alert(e.message); } }
-    else if (act === 'wm') { openImgEdit(id); }
-    else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); loadCategories(); }
-    else if (act === 'del') { if (!confirm('确定删除这张图？删除后编号会自动重排。')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); selectedImgIds.delete(id); loadImages(); loadCategories(); }
-  }; });
-  updateBatchDeleteUI(); initImgSortable();
-}
+function renderImages() { const grid = $('imgGrid'); if (!currentTargetId) { grid.innerHTML = ''; return; } const total = currentImages.length; const soldCount = currentImages.filter(i => imageIsSold(i)).length; $('soldSummary').textContent = `共 ${total} 张，已售出 ${soldCount} 张`; const list = applyImageFilter(currentImages); if (!list.length) { grid.innerHTML = '<div style="color:#888;font-size:12px;grid-column:1/-1">当前筛选下没有图片</div>'; updateBatchDeleteUI(); return; } grid.innerHTML = list.map(i => { const sold = imageIsSold(i); let statusHtml = ''; if (sold) statusHtml = '<span class="sold-tag">已售</span>'; else if (i.draft) statusHtml = '<span class="draft-tag">待上架</span>'; else statusHtml = `<span>${i.enabled ? '在售' : '下架'}</span>`; const toggleText = i.enabled ? '下架' : '上架'; const toggleClass = i.enabled ? 'gray' : (i.draft ? 'green' : 'gray'); const isSel = selectedImgIds.has(i.id); const lastWechat = i.last_claim_wechat ? (' · ' + i.last_claim_wechat) : ''; return `<div class="img-card ${i.draft && !sold ? 'draft-card' : ''} ${sold ? 'sold-card' : ''} ${isSel ? 'selected-card' : ''}" data-id="${i.id}"><div class="drag-handle" title="按住拖动排序">⋮⋮</div><label class="sel-box" title="多选"><input type="checkbox" class="img-sel-cb" data-id="${i.id}" ${isSel ? 'checked' : ''}></label><img class="thumb" src="/api/preview/${i.id}?t=${Date.now()}" data-act="edit" data-id="${i.id}" alt=""><div class="body"><div class="line1"><span>#${i.number}</span>${statusHtml}</div><div class="line2">密:${escapeHtml(i.plain_password || '')} 价:${escapeHtml(formatPrice(i.price))}</div><div class="line3">领:${i.claim_count || 0}次${escapeHtml(lastWechat)}${i.has_preview ? ' <span class="img-source-tag">展示图</span>' : ' <span class="img-source-tag">无预览</span>'}</div><div class="btns"><button class="btn small" data-act="copy" data-id="${i.id}">复制</button><button class="btn small gray" data-act="price" data-id="${i.id}">改价</button><button class="btn small gray" data-act="wm" data-id="${i.id}">水印</button><button class="btn small ${toggleClass}" data-act="toggle" data-id="${i.id}">${toggleText}</button><button class="btn small danger" data-act="del" data-id="${i.id}">删除</button></div></div></div>`; }).join(''); grid.querySelectorAll('.img-sel-cb').forEach(cb => { cb.onchange = e => { e.stopPropagation(); const id = Number(cb.dataset.id); if (cb.checked) selectedImgIds.add(id); else selectedImgIds.delete(id); const card = cb.closest('.img-card'); if (card) card.classList.toggle('selected-card', cb.checked); updateBatchDeleteUI(); }; }); grid.querySelectorAll('.sel-box').forEach(box => { box.onclick = e => e.stopPropagation(); }); grid.querySelectorAll('[data-act]').forEach(el => { el.onclick = async e => { const act = el.dataset.act; const id = Number(el.dataset.id); if (act === 'edit') { openImgEdit(id); return; } if (act === 'copy') { const item = currentImages.find(x => x.id === id); if (!item) return; const text = `店铺ID：${me.shop_id}\n分类：${currentParentName} / ${currentTargetName}\n网站：${location.origin}\n编号：${item.number}\n密码：${item.plain_password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`; copyText(text, el, async () => { try { await api('/api/admin/images/' + id + '/unpublish', { method: 'PUT' }); $('batchWmMsg').textContent = `已复制编号 ${item.number} 的领取信息，并已自动下架`; $('batchWmMsg').className = 'msg ok'; await loadImages(); await loadCategories(); } catch (err) { $('batchWmMsg').textContent = '复制成功，但自动下架失败：' + err.message; $('batchWmMsg').className = 'msg err'; } }); } else if (act === 'price') { const item = currentImages.find(x => x.id === id); const v = prompt('输入这张图的价格（留空=未定价）', item ? (item.price || '') : ''); if (v === null) return; try { await api('/api/admin/images/' + id + '/price', { method: 'PUT', body: JSON.stringify({ price: v }) }); loadImages(); } catch (e) { alert(e.message); } } else if (act === 'wm') { openImgEdit(id); } else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); loadCategories(); } else if (act === 'del') { if (!confirm('确定删除这张图？删除后编号会自动重排。')) return; await api('/api/admin/images/' + id, { method: 'DELETE' }); selectedImgIds.delete(id); loadImages(); loadCategories(); } }; }); updateBatchDeleteUI(); initImgSortable(); }
 
-async function loadImages() {
-  if (!currentTargetId) { currentImages = []; selectedImgIds.clear(); $('imgGrid').innerHTML = ''; updateBatchDeleteUI(); return; }
-  const imgs = await api('/api/admin/categories/' + currentTargetId + '/images');
-  currentImages = imgs;
-  const validIds = new Set(imgs.map(i => i.id)); Array.from(selectedImgIds).forEach(id => { if (!validIds.has(id)) selectedImgIds.delete(id); });
-  updateFilterButtons(); renderImages();
-}
+async function loadImages() { if (!currentTargetId) { currentImages = []; selectedImgIds.clear(); $('imgGrid').innerHTML = ''; updateBatchDeleteUI(); return; } const imgs = await api('/api/admin/categories/' + currentTargetId + '/images'); currentImages = imgs; const validIds = new Set(imgs.map(i => i.id)); Array.from(selectedImgIds).forEach(id => { if (!validIds.has(id)) selectedImgIds.delete(id); }); updateFilterButtons(); renderImages(); }
 
 $('publishDraftsBtn').onclick = async () => { if (!currentTargetId) return; if (!confirm('确定把当前小分类所有“待上架”图片全部上架？')) return; try { const d = await api('/api/admin/categories/' + currentTargetId + '/publish-drafts', { method: 'POST' }); $('batchWmMsg').textContent = `已上架 ${d.count || 0} 张待上架图片`; $('batchWmMsg').className = 'msg ok'; loadImages(); loadCategories(); } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; } };
 $('applyBatchPriceBtn').onclick = async () => { if (!currentTargetId) return; const price = $('batchPriceInput').value.trim(); if (!confirm('确定把当前小分类全部图片价格设为：' + (price || '未定价') + '？')) return; try { await api('/api/admin/categories/' + currentTargetId + '/batch-price', { method: 'PUT', body: JSON.stringify({ price }) }); $('batchWmMsg').textContent = '已一键定价：' + (price || '未定价'); $('batchWmMsg').className = 'msg ok'; loadImages(); } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; } };
-async function adjustAllPrices(delta) {
-  if (!currentTargetId) return;
-  if (!confirm(`确定把当前小分类所有有价格的图片价格统一${delta > 0 ? '加' : '减'} ${Math.abs(delta)} 吗？`)) return;
-  try {
-    const d = await api('/api/admin/categories/' + currentTargetId + '/price-adjust', { method: 'PUT', body: JSON.stringify({ delta }) });
-    $('batchWmMsg').textContent = `已调整 ${d.adjusted || 0} 张价格` + (d.skipped ? `，跳过 ${d.skipped} 张未定价/无效价格` : '');
-    $('batchWmMsg').className = 'msg ok';
-    loadImages();
-  } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; }
-}
+async function adjustAllPrices(delta) { if (!currentTargetId) return; if (!confirm(`确定把当前小分类所有有价格的图片价格统一${delta > 0 ? '加' : '减'} ${Math.abs(delta)} 吗？`)) return; try { const d = await api('/api/admin/categories/' + currentTargetId + '/price-adjust', { method: 'PUT', body: JSON.stringify({ delta }) }); $('batchWmMsg').textContent = `已调整 ${d.adjusted || 0} 张价格` + (d.skipped ? `，跳过 ${d.skipped} 张未定价/无效价格` : ''); $('batchWmMsg').className = 'msg ok'; loadImages(); } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; } }
 $('pricePlusBtn').onclick = () => adjustAllPrices(2);
 $('priceMinusBtn').onclick = () => adjustAllPrices(-2);
 $('reverseOrderBtn').onclick = async () => { if (!currentTargetId) return; if (!confirm('确定把当前小分类图片顺序倒过来？倒序后编号重新从 1 开始。')) return; try { await api('/api/admin/categories/' + currentTargetId + '/reverse', { method: 'POST' }); await loadImages(); $('batchWmMsg').textContent = '已一键倒序并重排编号'; $('batchWmMsg').className = 'msg ok'; } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; } };
 
 function populateImgEditCombo(selected) { const sel = $('imgEditComboSelect'); sel.innerHTML = `<option value="">不使用组合</option>` + combos.map(c => `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join(''); }
 function renderClaimRecordsForImage(item) { const box = $('imgClaimRecords'); if (!box) return; const claims = item && Array.isArray(item.claims) ? item.claims : []; if (!claims.length) { box.innerHTML = '<div style="font-size:11px;color:#888">还没有人领取过这张图</div>'; return; } box.innerHTML = `<div style="font-size:11px;color:#555;margin-bottom:5px">共领取 ${claims.length} 次</div>` + claims.map(c => `<div class="claim-record"><span>微信：<b>${escapeHtml(c.wechat || '')}</b></span><span style="color:#707070">${new Date(c.created_at).toLocaleString()}</span></div>`).join(''); }
-async function openImgEdit(id) {
-  editingWmImageId = id; const item = currentImages.find(x => x.id === id);
-  $('imgEditTitle').textContent = `图片 #${item ? item.number : id} 编辑水印`;
-  populateImgEditCombo(item ? item.watermark_combo_id : '');
-  $('imgEditMsg').textContent = ''; $('tempWmMsg').textContent = '';
-  tempWmItems = (item && Array.isArray(item.temp_watermark)) ? JSON.parse(JSON.stringify(item.temp_watermark)) : [];
-  tempWmItems.forEach(it => { if (!it.blendMode) it.blendMode = 'source-over'; });
-  tempWmSelectedIdx = tempWmItems.length ? 0 : -1;
-  renderClaimRecordsForImage(item); $('imgEditModal').classList.add('show');
-  try { currentRawImgForEdit = await loadRawAsImage(id); } catch (e) { currentRawImgForEdit = null; $('tempWmMsg').textContent = e.message; $('tempWmMsg').className = 'msg err'; }
-  renderTempWmList(); renderTempWmCanvas();
-}
+async function openImgEdit(id) { editingWmImageId = id; const item = currentImages.find(x => x.id === id); $('imgEditTitle').textContent = `图片 #${item ? item.number : id} 编辑水印`; populateImgEditCombo(item ? item.watermark_combo_id : ''); $('imgEditMsg').textContent = ''; $('tempWmMsg').textContent = ''; tempWmItems = (item && Array.isArray(item.temp_watermark)) ? JSON.parse(JSON.stringify(item.temp_watermark)) : []; tempWmItems.forEach(it => { if (!it.blendMode) it.blendMode = 'source-over'; }); tempWmSelectedIdx = tempWmItems.length ? 0 : -1; renderClaimRecordsForImage(item); $('imgEditModal').classList.add('show'); try { currentRawImgForEdit = await loadRawAsImage(id); } catch (e) { currentRawImgForEdit = null; $('tempWmMsg').textContent = e.message; $('tempWmMsg').className = 'msg err'; } renderTempWmList(); renderTempWmCanvas(); }
 $('imgEditCloseBtn').onclick = () => $('imgEditModal').classList.remove('show');
 $('applyImgWmBtn').onclick = async () => { if (!editingWmImageId) return; const comboId = $('imgEditComboSelect').value || ''; $('imgEditMsg').textContent = '正在应用组合并更新展示图……'; $('imgEditMsg').className = 'msg'; try { const imgEl = await loadRawAsImage(editingWmImageId); const dataUrl = await renderPreviewDataUrl(imgEl, comboId, 800); await api('/api/admin/images/' + editingWmImageId + '/preview', { method: 'PUT', body: JSON.stringify({ previewDataUrl: dataUrl, watermarkComboId: comboId, tempWatermark: null }) }); tempWmItems = []; renderTempWmList(); renderTempWmCanvas(); $('imgEditMsg').textContent = '已应用组合，展示图已更新'; $('imgEditMsg').className = 'msg ok'; loadImages(); } catch (e) { $('imgEditMsg').textContent = e.message; $('imgEditMsg').className = 'msg err'; } };
 
-function renderTempWmList() {
-  if (!tempWmItems.length) { $('tempWmList').innerHTML = '<div style="font-size:11px;color:#888">还没有临时水印，从上面选择或导入</div>'; return; }
-  $('tempWmList').innerHTML = tempWmItems.map((it, idx) => `
-    <div class="layer-row ${idx === tempWmSelectedIdx ? 'active-layer' : ''}" data-temp-layer="${idx}">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap"><span style="font-weight:600">临时水印 ${idx + 1}：${escapeHtml(it.name || '未命名')}</span><div style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn gray small" data-temp-del="${idx}">移除</button></div></div>
-      <div class="layer-grid">
-        <label>横向%<input type="number" value="${it.x}" data-temp-prop="${idx}:x"></label>
-        <label>纵向%<input type="number" value="${it.y}" data-temp-prop="${idx}:y"></label>
-        <label>大小%<input type="number" value="${it.scale}" data-temp-prop="${idx}:scale"></label>
-        <label>透明度<input type="number" step="0.05" min="0.05" max="1" value="${it.opacity}" data-temp-prop="${idx}:opacity"></label>
-        <label>角度°<input type="number" value="${it.rotate}" data-temp-prop="${idx}:rotate"></label>
-        <label>混合模式<select data-temp-prop="${idx}:blendMode">${BLEND_MODES.map(bm => `<option value="${bm.value}" ${(it.blendMode || 'source-over') === bm.value ? 'selected' : ''}>${bm.label}</option>`).join('')}</select></label>
-      </div>
-    </div>`).join('');
-  $('tempWmList').querySelectorAll('[data-temp-layer]').forEach(el => { el.onclick = e => { if (e.target.dataset.tempDel !== undefined) return; tempWmSelectedIdx = Number(el.dataset.tempLayer); renderTempWmList(); renderTempWmCanvas(); }; });
-  $('tempWmList').querySelectorAll('[data-temp-del]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); const idx = Number(btn.dataset.tempDel); tempWmItems.splice(idx, 1); if (tempWmSelectedIdx >= tempWmItems.length) tempWmSelectedIdx = tempWmItems.length - 1; renderTempWmList(); renderTempWmCanvas(); }; });
-  $('tempWmList').querySelectorAll('[data-temp-prop]').forEach(el => { const handler = () => { const [idx, prop] = el.dataset.tempProp.split(':'); const it = tempWmItems[Number(idx)]; if (!it) return; if (prop === 'blendMode') it.blendMode = el.value; else { const val = parseFloat(el.value); if (!isNaN(val)) it[prop] = val; } tempWmSelectedIdx = Number(idx); renderTempWmCanvas(); }; el.onchange = handler; if (el.tagName === 'INPUT') el.oninput = handler; });
-}
-function renderTempWmCanvas() {
-  const canvas = $('tempWmCanvas'); if (!canvas) return;
-  const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-  if (!currentRawImgForEdit) { ctx.fillStyle = '#111827'; ctx.fillRect(0, 0, w, h); return; }
-  const scale = Math.min(w / currentRawImgForEdit.width, h / currentRawImgForEdit.height);
-  const dw = currentRawImgForEdit.width * scale, dh = currentRawImgForEdit.height * scale;
-  const dx = (w - dw) / 2, dy = (h - dh) / 2;
-  ctx.drawImage(currentRawImgForEdit, dx, dy, dw, dh);
-  for (const it of tempWmItems) {
-    if (!it.dataUrl) continue;
-    const key = it.id + '_' + it.dataUrl.length; let img = wmImgCache[key];
-    if (!img) { img = new Image(); img.onload = () => renderTempWmCanvas(); img.src = it.dataUrl; wmImgCache[key] = img; }
-    if (!img.complete) continue;
-    const targetW = dw * (Number(it.scale) || 35) / 100, targetH = targetW * (img.height / img.width);
-    ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over';
-    ctx.translate(dx + dw * (Number(it.x) || 50) / 100, dy + dh * (Number(it.y) || 50) / 100);
-    ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180);
-    ctx.drawImage(img, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore();
-  }
-  if (tempWmItems[tempWmSelectedIdx]) { const it = tempWmItems[tempWmSelectedIdx]; const x = dx + dw * (Number(it.x) || 50) / 100, y = dy + dh * (Number(it.y) || 50) / 100; ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x-13,y); ctx.lineTo(x+13,y); ctx.moveTo(x,y-13); ctx.lineTo(x,y+13); ctx.stroke(); ctx.restore(); }
-}
+function renderTempWmList() { if (!tempWmItems.length) { $('tempWmList').innerHTML = '<div style="font-size:11px;color:#888">还没有临时水印，从上面选择或导入</div>'; return; } $('tempWmList').innerHTML = tempWmItems.map((it, idx) => `<div class="layer-row ${idx === tempWmSelectedIdx ? 'active-layer' : ''}" data-temp-layer="${idx}"><div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap"><span style="font-weight:600">临时水印 ${idx + 1}：${escapeHtml(it.name || '未命名')}</span><div style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn gray small" data-temp-del="${idx}">移除</button></div></div><div class="layer-grid"><label>横向%<input type="number" value="${it.x}" data-temp-prop="${idx}:x"></label><label>纵向%<input type="number" value="${it.y}" data-temp-prop="${idx}:y"></label><label>大小%<input type="number" value="${it.scale}" data-temp-prop="${idx}:scale"></label><label>透明度<input type="number" step="0.05" min="0.05" max="1" value="${it.opacity}" data-temp-prop="${idx}:opacity"></label><label>角度°<input type="number" value="${it.rotate}" data-temp-prop="${idx}:rotate"></label><label>混合模式<select data-temp-prop="${idx}:blendMode">${BLEND_MODES.map(bm => `<option value="${bm.value}" ${(it.blendMode || 'source-over') === bm.value ? 'selected' : ''}>${bm.label}</option>`).join('')}</select></label></div></div>`).join(''); $('tempWmList').querySelectorAll('[data-temp-layer]').forEach(el => { el.onclick = e => { if (e.target.dataset.tempDel !== undefined) return; tempWmSelectedIdx = Number(el.dataset.tempLayer); renderTempWmList(); renderTempWmCanvas(); }; }); $('tempWmList').querySelectorAll('[data-temp-del]').forEach(btn => { btn.onclick = e => { e.stopPropagation(); const idx = Number(btn.dataset.tempDel); tempWmItems.splice(idx, 1); if (tempWmSelectedIdx >= tempWmItems.length) tempWmSelectedIdx = tempWmItems.length - 1; renderTempWmList(); renderTempWmCanvas(); }; }); $('tempWmList').querySelectorAll('[data-temp-prop]').forEach(el => { const handler = () => { const [idx, prop] = el.dataset.tempProp.split(':'); const it = tempWmItems[Number(idx)]; if (!it) return; if (prop === 'blendMode') it.blendMode = el.value; else { const val = parseFloat(el.value); if (!isNaN(val)) it[prop] = val; } tempWmSelectedIdx = Number(idx); renderTempWmCanvas(); }; el.onchange = handler; if (el.tagName === 'INPUT') el.oninput = handler; }); }
+function renderTempWmCanvas() { const canvas = $('tempWmCanvas'); if (!canvas) return; const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height; ctx.clearRect(0, 0, w, h); if (!currentRawImgForEdit) { ctx.fillStyle = '#111827'; ctx.fillRect(0, 0, w, h); return; } const scale = Math.min(w / currentRawImgForEdit.width, h / currentRawImgForEdit.height); const dw = currentRawImgForEdit.width * scale, dh = currentRawImgForEdit.height * scale; const dx = (w - dw) / 2, dy = (h - dh) / 2; ctx.drawImage(currentRawImgForEdit, dx, dy, dw, dh); for (const it of tempWmItems) { if (!it.dataUrl) continue; const key = it.id + '_' + it.dataUrl.length; let img = wmImgCache[key]; if (!img) { img = new Image(); img.onload = () => renderTempWmCanvas(); img.src = it.dataUrl; wmImgCache[key] = img; } if (!img.complete) continue; const targetW = dw * (Number(it.scale) || 35) / 100, targetH = targetW * (img.height / img.width); ctx.save(); ctx.globalAlpha = Math.max(0.05, Math.min(1, Number(it.opacity) || 0.5)); ctx.globalCompositeOperation = it.blendMode || 'source-over'; ctx.translate(dx + dw * (Number(it.x) || 50) / 100, dy + dh * (Number(it.y) || 50) / 100); ctx.rotate((Number(it.rotate) || 0) * Math.PI / 180); ctx.drawImage(img, -targetW / 2, -targetH / 2, targetW, targetH); ctx.restore(); } if (tempWmItems[tempWmSelectedIdx]) { const it = tempWmItems[tempWmSelectedIdx]; const x = dx + dw * (Number(it.x) || 50) / 100, y = dy + dh * (Number(it.y) || 50) / 100; ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x-13,y); ctx.lineTo(x+13,y); ctx.moveTo(x,y-13); ctx.lineTo(x,y+13); ctx.stroke(); ctx.restore(); } }
 $('tempWmCanvas').addEventListener('pointerdown', e => { if (!tempWmItems.length) return; if (tempWmSelectedIdx === null || !tempWmItems[tempWmSelectedIdx]) tempWmSelectedIdx = 0; const it = tempWmItems[tempWmSelectedIdx]; const canvas = $('tempWmCanvas'); const rect = canvas.getBoundingClientRect(); tempWmDrag = { startX: e.clientX, startY: e.clientY, origX: Number(it.x) || 50, origY: Number(it.y) || 50, rect }; try { canvas.setPointerCapture(e.pointerId); } catch (err) {} });
 $('tempWmCanvas').addEventListener('pointermove', e => { if (!tempWmDrag) return; const it = tempWmItems[tempWmSelectedIdx]; if (!it) return; const dxPct = (e.clientX - tempWmDrag.startX) / tempWmDrag.rect.width * 100; const dyPct = (e.clientY - tempWmDrag.startY) / tempWmDrag.rect.height * 100; it.x = Math.max(0, Math.min(100, Math.round((tempWmDrag.origX + dxPct) * 10) / 10)); it.y = Math.max(0, Math.min(100, Math.round((tempWmDrag.origY + dyPct) * 10) / 10)); renderTempWmList(); renderTempWmCanvas(); });
 $('tempWmCanvas').addEventListener('pointerup', () => tempWmDrag = null);
@@ -1105,51 +681,12 @@ $('applyBatchWmBtn').onclick = async () => { if (!currentImages.length) { $('bat
 
 $('batchCodeBtn').onclick = () => { $('batchNumbersInput').value = ''; $('batchCodeResult').value = ''; $('batchCodeMsg').textContent = ''; $('batchCodeModal').classList.add('show'); };
 $('closeBatchCodeBtn').onclick = () => $('batchCodeModal').classList.remove('show');
-$('generateBatchCodeBtn').onclick = () => {
-  const raw = $('batchNumbersInput').value; const nums = raw.split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean).map(Number).filter(n => !isNaN(n));
-  if (!nums.length) { $('batchCodeMsg').textContent = '请输入编号'; $('batchCodeMsg').className = 'msg err'; return; }
-  const found = [], missing = []; nums.forEach(n => { const img = currentImages.find(i => i.number === n); if (img) found.push(img); else missing.push(n); });
-  const lines = []; lines.push(`店铺ID：${me.shop_id}`); lines.push(`分类：${currentParentName} / ${currentTargetName}`); lines.push(`网站：${location.origin}`);
-  found.forEach(img => { lines.push(`编号：${img.number}`); lines.push(`密码：${img.plain_password || ''}`); });
-  lines.push('打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。');
-  if (missing.length) lines.push('', '未找到编号：' + missing.join(', '));
-  $('batchCodeResult').value = lines.join('\n');
-  $('batchCodeMsg').textContent = missing.length ? ('已生成，部分编号未找到：' + missing.join(', ')) : '已生成';
-  $('batchCodeMsg').className = missing.length ? 'msg err' : 'msg ok';
-};
+$('generateBatchCodeBtn').onclick = () => { const raw = $('batchNumbersInput').value; const nums = raw.split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean).map(Number).filter(n => !isNaN(n)); if (!nums.length) { $('batchCodeMsg').textContent = '请输入编号'; $('batchCodeMsg').className = 'msg err'; return; } const found = [], missing = []; nums.forEach(n => { const img = currentImages.find(i => i.number === n); if (img) found.push(img); else missing.push(n); }); const lines = []; lines.push(`店铺ID：${me.shop_id}`); lines.push(`分类：${currentParentName} / ${currentTargetName}`); lines.push(`网站：${location.origin}`); found.forEach(img => { lines.push(`编号：${img.number}`); lines.push(`密码：${img.plain_password || ''}`); }); lines.push('打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。'); if (missing.length) lines.push('', '未找到编号：' + missing.join(', ')); $('batchCodeResult').value = lines.join('\n'); $('batchCodeMsg').textContent = missing.length ? ('已生成，部分编号未找到：' + missing.join(', ')) : '已生成'; $('batchCodeMsg').className = missing.length ? 'msg err' : 'msg ok'; };
 $('copyBatchCodeBtn').onclick = e => { const v = $('batchCodeResult').value; if (!v) { $('batchCodeMsg').textContent = '还没有生成内容'; $('batchCodeMsg').className = 'msg err'; return; } copyText(v, e.target); };
 
-function buildDeliveryTextFromItems(items, shopId) {
-  const lines = []; lines.push('店铺ID：' + (shopId || me.shop_id)); lines.push('网站：' + location.origin);
-  if (items.length > 1) lines.push(`共 ${items.length} 张：`);
-  items.forEach((it, idx) => {
-    const number = it.number !== undefined ? it.number : it.image_number;
-    const parent = it.parentName !== undefined ? it.parentName : (it.parent_name || '');
-    const sub = it.subName !== undefined ? it.subName : (it.sub_name || '');
-    if (items.length > 1) lines.push(`${idx + 1}. 分类：${parent} / ${sub}`); else lines.push(`分类：${parent} / ${sub}`);
-    lines.push(`编号：${number}`); lines.push(`密码：${it.password || ''}`);
-  });
-  lines.push('打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。');
-  return lines.join('\n');
-}
+function buildDeliveryTextFromItems(items, shopId) { const lines = []; lines.push('店铺ID：' + (shopId || me.shop_id)); lines.push('网站：' + location.origin); if (items.length > 1) lines.push(`共 ${items.length} 张：`); items.forEach((it, idx) => { const number = it.number !== undefined ? it.number : it.image_number; const parent = it.parentName !== undefined ? it.parentName : (it.parent_name || ''); const sub = it.subName !== undefined ? it.subName : (it.sub_name || ''); if (items.length > 1) lines.push(`${idx + 1}. 分类：${parent} / ${sub}`); else lines.push(`分类：${parent} / ${sub}`); lines.push(`编号：${number}`); lines.push(`密码：${it.password || ''}`); }); lines.push('打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。'); return lines.join('\n'); }
 $('refreshOrdersBtn').onclick = loadOrders;
-async function loadOrders() {
-  if (!me) return;
-  try {
-    const orders = await api('/api/admin/orders');
-    $('orderList').innerHTML = orders.map(o => {
-      const badgeClass = o.status === 'pending' ? 'pending' : (o.status === 'confirmed' ? 'confirmed' : 'rejected');
-      const badgeText = o.status === 'pending' ? '待核验' : (o.status === 'confirmed' ? '已确认' : '已拒绝');
-      const items = Array.isArray(o.items) ? o.items : [];
-      const itemsHtml = items.map(it => `<div class="order-item"><img src="${it.preview_url || ('/api/preview/' + it.image_id)}" data-view-shot="${it.preview_url || ('/api/preview/' + it.image_id)}" alt=""><div class="oi-info"><b>编号 ${it.image_number !== undefined ? it.image_number : it.number}</b><br>分类：${escapeHtml(it.parent_name || '')} / ${escapeHtml(it.sub_name || '')}<br>价格：${escapeHtml(formatPrice(it.price))}</div></div>`).join('');
-      return `<div class="order-card"><div class="order-head"><div style="font-weight:700;font-size:12px">订单 #${o.id} · 共 ${items.length} 张 · 合计 ${formatPrice(o.total_price)}</div><span class="badge ${badgeClass}">${badgeText}</span></div><div style="font-size:12px;color:#555">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div><div style="font-size:11px;color:#707070;margin-top:3px">提交时间：${new Date(o.created_at).toLocaleString()}</div><div class="order-items">${itemsHtml}</div><div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div><div class="row" style="margin-top:8px">${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架全部</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制合并发货文案</button>` : ''}</div></div>`;
-    }).join('') || '<div style="color:#888;font-size:12px">还没有订单</div>';
-    $('orderList').querySelectorAll('[data-view-shot]').forEach(img => { img.onclick = () => { $('viewerImg').src = img.dataset.viewShot; $('imgViewerModal').classList.add('show'); }; });
-    $('orderList').querySelectorAll('[data-order-confirm]').forEach(btn => { btn.onclick = async () => { if (!confirm('确认已经收到这笔钱？确认后订单里的所有图片会自动下架。')) return; btn.disabled = true; try { const d = await api('/api/admin/orders/' + btn.dataset.orderConfirm + '/confirm', { method: 'POST' }); const dl = d.delivery || {}; const items = Array.isArray(dl.items) ? dl.items : []; $('deliverText').value = buildDeliveryTextFromItems(items, dl.shop_id || me.shop_id); $('deliverModal').classList.add('show'); await loadOrders(); await loadCategories(); if (currentTargetId) loadImages(); } catch (e) { alert(e.message); btn.disabled = false; } }; });
-    $('orderList').querySelectorAll('[data-order-reject]').forEach(btn => { btn.onclick = async () => { if (!confirm('确定拒绝这个订单？')) return; await api('/api/admin/orders/' + btn.dataset.orderReject + '/reject', { method: 'POST' }); loadOrders(); }; });
-    $('orderList').querySelectorAll('[data-order-copy]').forEach(btn => { btn.onclick = () => { const order = orders.find(o => String(o.id) === String(btn.dataset.orderCopy)); if (!order) return; $('deliverText').value = buildDeliveryTextFromItems(order.items || [], me.shop_id); $('deliverModal').classList.add('show'); }; });
-  } catch (e) { $('orderList').innerHTML = `<div style="color:#b44a3c;font-size:12px">${escapeHtml(e.message)}</div>`; }
-}
+async function loadOrders() { if (!me) return; try { const orders = await api('/api/admin/orders'); $('orderList').innerHTML = orders.map(o => { const badgeClass = o.status === 'pending' ? 'pending' : (o.status === 'confirmed' ? 'confirmed' : 'rejected'); const badgeText = o.status === 'pending' ? '待核验' : (o.status === 'confirmed' ? '已确认' : '已拒绝'); const items = Array.isArray(o.items) ? o.items : []; const itemsHtml = items.map(it => `<div class="order-item"><img src="${it.preview_url || ('/api/preview/' + it.image_id)}" data-view-shot="${it.preview_url || ('/api/preview/' + it.image_id)}" alt=""><div class="oi-info"><b>编号 ${it.image_number !== undefined ? it.image_number : it.number}</b><br>分类：${escapeHtml(it.parent_name || '')} / ${escapeHtml(it.sub_name || '')}<br>价格：${escapeHtml(formatPrice(it.price))}</div></div>`).join(''); return `<div class="order-card"><div class="order-head"><div style="font-weight:700;font-size:12px">订单 #${o.id} · 共 ${items.length} 张 · 合计 ${formatPrice(o.total_price)}</div><span class="badge ${badgeClass}">${badgeText}</span></div><div style="font-size:12px;color:#555">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div><div style="font-size:11px;color:#707070;margin-top:3px">提交时间：${new Date(o.created_at).toLocaleString()}</div><div class="order-items">${itemsHtml}</div><div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div><div class="row" style="margin-top:8px">${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架全部</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制合并发货文案</button>` : ''}</div></div>`; }).join('') || '<div style="color:#888;font-size:12px">还没有订单</div>'; $('orderList').querySelectorAll('[data-view-shot]').forEach(img => { img.onclick = () => { $('viewerImg').src = img.dataset.viewShot; $('imgViewerModal').classList.add('show'); }; }); $('orderList').querySelectorAll('[data-order-confirm]').forEach(btn => { btn.onclick = async () => { if (!confirm('确认已经收到这笔钱？确认后订单里的所有图片会自动下架。')) return; btn.disabled = true; try { const d = await api('/api/admin/orders/' + btn.dataset.orderConfirm + '/confirm', { method: 'POST' }); const dl = d.delivery || {}; const items = Array.isArray(dl.items) ? dl.items : []; $('deliverText').value = buildDeliveryTextFromItems(items, dl.shop_id || me.shop_id); $('deliverModal').classList.add('show'); await loadOrders(); await loadCategories(); if (currentTargetId) loadImages(); } catch (e) { alert(e.message); btn.disabled = false; } }; }); $('orderList').querySelectorAll('[data-order-reject]').forEach(btn => { btn.onclick = async () => { if (!confirm('确定拒绝这个订单？')) return; await api('/api/admin/orders/' + btn.dataset.orderReject + '/reject', { method: 'POST' }); loadOrders(); }; }); $('orderList').querySelectorAll('[data-order-copy]').forEach(btn => { btn.onclick = () => { const order = orders.find(o => String(o.id) === String(btn.dataset.orderCopy)); if (!order) return; $('deliverText').value = buildDeliveryTextFromItems(order.items || [], me.shop_id); $('deliverModal').classList.add('show'); }; }); } catch (e) { $('orderList').innerHTML = `<div style="color:#b44a3c;font-size:12px">${escapeHtml(e.message)}</div>`; } }
 $('closeDeliverBtn').onclick = () => $('deliverModal').classList.remove('show');
 $('copyDeliverBtn').onclick = e => copyText($('deliverText').value, e.target);
 $('viewerCloseBtn').onclick = () => $('imgViewerModal').classList.remove('show');
