@@ -12,7 +12,7 @@ html{overflow-y:scroll;scrollbar-width:thin}
 ::-webkit-scrollbar-track{background:#f1f5f9}
 ::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:5px;border:2px solid #f1f5f9}
 ::-webkit-scrollbar-thumb:hover{background:#94a3b8}
-body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#f3f4f6;color:#1f2937;min-height:100vh;padding-bottom:40px}
+body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#f3f4f6;color:#1f2937;min-height:100vh;padding-bottom:70px}
 .wrap{max-width:1060px;margin:0 auto;padding:10px 8px 30px}
 .auth{max-width:380px;margin:46px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
 .auth h1{font-size:22px;margin-bottom:14px;text-align:center}
@@ -102,7 +102,7 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 @media (min-width:620px){.img-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}}
 .img-card{position:relative;border:1px solid #e5e7eb;border-radius:8px;background:#fff;overflow:hidden;min-width:0}
 .img-card.draft-card{border-color:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.12)}
-.img-card.selected-card{border-color:#6366f1;box-shadow:0 0 0 2px rgba(99,102,241,.28)}
+.img-card.selected-card{border-color:#6366f1;box-shadow:0 0 0 3px rgba(99,102,241,.32)}
 .drag-handle{position:absolute;top:2px;left:2px;z-index:2;background:rgba(17,24,39,.55);color:#fff;font-size:12px;line-height:1;padding:3px 4px;border-radius:4px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .drag-handle:active{cursor:grabbing;background:#6366f1}
 .sel-box{position:absolute;top:2px;right:2px;z-index:3;background:rgba(255,255,255,.9);border-radius:4px;padding:2px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}
@@ -125,6 +125,9 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 .pair-cell{display:flex;align-items:center;gap:5px;min-width:0}
 .pair-thumb{width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;background:#f3f4f6;flex-shrink:0}
 .pair-name{font-size:10px;color:#4b5563;word-break:break-all}
+
+/* 底部多选悬浮条 */
+.batch-floating-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;background:#111827;color:#fff;padding:10px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.35);align-items:center;gap:10px;font-size:13px;display:none;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -232,7 +235,7 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
 
         <div class="toolbar">
           <button class="btn gray small" id="selectAllBtn">全选</button>
-          <button class="btn gray small" id="clearSelectionBtn" disabled>清空选择</button>
+          <button class="btn gray small" id="clearSelectionBtn" disabled>退出选择</button>
           <button class="btn danger small" id="batchDeleteBtn" disabled>批量删除</button>
         </div>
 
@@ -280,6 +283,25 @@ th{color:#6b7280;font-weight:500;font-size:11px;white-space:nowrap}
         <div class="row" style="margin-top:10px"><button class="btn" id="saveWmConfigBtn">保存水印设置</button></div>
         <div class="msg" id="comboMsg"></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- 底部多选悬浮条 -->
+<div id="batchFloatingBar" class="batch-floating-bar">
+  <span>已选 <b id="floatingCount">0</b> 张</span>
+  <button class="btn small danger" id="floatDeleteBtn">删除</button>
+  <button class="btn small gray" id="floatExitBtn">退出</button>
+</div>
+
+<!-- 批量删除确认弹窗 -->
+<div class="modal" id="batchDeleteModal">
+  <div class="modal-box">
+    <h2 style="margin-bottom:8px">确认批量删除？</h2>
+    <p id="batchDeleteMsg" style="font-size:13px;color:#4b5563;margin-bottom:14px"></p>
+    <div class="row">
+      <button class="btn danger" id="confirmBatchDeleteBtn">确认删除</button>
+      <button class="btn gray" id="cancelBatchDeleteBtn">取消并退出选择</button>
     </div>
   </div>
 </div>
@@ -760,7 +782,7 @@ $('saveEditCatBtn').onclick = async () => {
 document.querySelectorAll('input[name=uploadMode]').forEach(r => { r.onchange = () => { const mode = document.querySelector('input[name=uploadMode]:checked').value; $('sameUploadArea').style.display = mode === 'same' ? 'block' : 'none'; $('separateUploadArea').style.display = mode === 'separate' ? 'block' : 'none'; }; });
 
 // 同时上传
-function selectSub(id, name) { currentTargetId = id; currentTargetName = name; selectedImgIds.clear(); $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`; $('imgSection').style.display = 'block'; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); renderSubs(); loadImages(); }
+function selectSub(id, name) { currentTargetId = id; currentTargetName = name; clearSelection(); $('imgTitle').textContent = `③ 图片管理 · ${currentParentName} / ${name}`; $('imgSection').style.display = 'block'; pendingFiles = []; pendingPairs = []; renderPending(); renderPairs(); renderSubs(); loadImages(); }
 $('fileInput').onchange = () => { if (!currentTargetId) { alert('请先点选一个小分类'); $('fileInput').value = ''; return; } const files = Array.from($('fileInput').files).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true })); pendingFiles = files.map(f => ({ file: f, pwd: randomPwd(), price: '' })); renderPending(); };
 function renderPending() { const table = $('pendingTable'), btn = $('uploadBtn'), randomBtn = $('randomPwdBtn'); if (!pendingFiles.length) { table.style.display = 'none'; btn.style.display = 'none'; randomBtn.style.display = 'none'; $('pendingTbody').innerHTML = ''; return; } table.style.display = 'table'; btn.style.display = 'inline-block'; randomBtn.style.display = 'inline-block'; $('pendingTbody').innerHTML = pendingFiles.map((item, idx) => `<tr><td>待定 ${idx + 1}</td><td>${escapeHtml(item.file.name)}</td><td><input class="pwd-input" data-idx="${idx}" value="${escapeHtml(item.pwd)}"></td><td><input class="pwd-input" data-price-idx="${idx}" value="${escapeHtml(item.price)}" placeholder="价格"></td></tr>`).join(''); $('pendingTbody').querySelectorAll('input[data-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.idx)].pwd = e.target.value; }; }); $('pendingTbody').querySelectorAll('input[data-price-idx]').forEach(inp => { inp.oninput = e => { pendingFiles[Number(e.target.dataset.priceIdx)].price = e.target.value; }; }); }
 $('randomPwdBtn').onclick = () => { pendingFiles.forEach(item => item.pwd = randomPwd()); renderPending(); };
@@ -851,7 +873,7 @@ $('separateUploadBtn').onclick = async () => {
   } catch (e) { $('separateMsg').textContent = '上传中断：' + e.message; $('separateMsg').className = 'msg err'; loadImages(); loadCategories(); } finally { btn.disabled = false; }
 };
 
-// 图片卡片：只有手柄可拖动
+// 图片排序
 function initImgSortable() {
   if (imgSortable) { try { imgSortable.destroy(); } catch (e) {} imgSortable = null; }
   const el = $('imgGrid');
@@ -866,7 +888,16 @@ function initImgSortable() {
   }
 }
 
-// 多选
+// 多选与批量删除
+function clearSelection() {
+  selectedImgIds.clear();
+  $('imgGrid').querySelectorAll('.img-card').forEach(card => {
+    const cb = card.querySelector('.img-sel-cb');
+    if (cb) cb.checked = false;
+    card.classList.remove('selected-card');
+  });
+  updateBatchDeleteUI();
+}
 function updateBatchDeleteUI() {
   const count = selectedImgIds.size;
   const total = currentImages.length;
@@ -876,6 +907,10 @@ function updateBatchDeleteUI() {
   if (clearBtn) clearBtn.disabled = count === 0;
   const allBtn = $('selectAllBtn');
   if (allBtn) allBtn.textContent = (total > 0 && count === total) ? '取消全选' : '全选';
+  const floatBar = $('batchFloatingBar');
+  if (floatBar) floatBar.style.display = count > 0 ? 'flex' : 'none';
+  const fc = $('floatingCount');
+  if (fc) fc.textContent = count;
 }
 $('selectAllBtn').onclick = () => {
   if (!currentImages.length) return;
@@ -890,20 +925,24 @@ $('selectAllBtn').onclick = () => {
   });
   updateBatchDeleteUI();
 };
-$('clearSelectionBtn').onclick = () => {
-  selectedImgIds.clear();
-  $('imgGrid').querySelectorAll('.img-card').forEach(card => {
-    const cb = card.querySelector('.img-sel-cb');
-    if (cb) cb.checked = false;
-    card.classList.remove('selected-card');
-  });
-  updateBatchDeleteUI();
+$('clearSelectionBtn').onclick = clearSelection;
+$('floatExitBtn').onclick = clearSelection;
+
+function openBatchDeleteModal() {
+  if (!selectedImgIds.size) return;
+  $('batchDeleteMsg').textContent = `当前选中 ${selectedImgIds.size} 张图片。删除后剩余图片编号会自动重排。`;
+  $('batchDeleteModal').classList.add('show');
+}
+$('batchDeleteBtn').onclick = openBatchDeleteModal;
+$('floatDeleteBtn').onclick = openBatchDeleteModal;
+$('cancelBatchDeleteBtn').onclick = () => {
+  $('batchDeleteModal').classList.remove('show');
+  clearSelection();
 };
-$('batchDeleteBtn').onclick = async () => {
+$('confirmBatchDeleteBtn').onclick = async () => {
+  $('batchDeleteModal').classList.remove('show');
   if (!selectedImgIds.size) return;
   const total = selectedImgIds.size;
-  if (!confirm(`确定删除选中的 ${total} 张图片吗？删除后剩余图片编号会自动重排。`)) return;
-  const btn = $('batchDeleteBtn'); btn.disabled = true;
   let done = 0;
   $('batchWmMsg').textContent = `正在删除 0/${total}…`; $('batchWmMsg').className = 'msg';
   try {
@@ -1169,7 +1208,7 @@ $('generateBatchCodeBtn').onclick = () => {
 };
 $('copyBatchCodeBtn').onclick = e => { const v = $('batchCodeResult').value; if (!v) { $('batchCodeMsg').textContent = '还没有生成内容'; $('batchCodeMsg').className = 'msg err'; return; } copyText(v, e.target); };
 
-// 订单核验（多图合并订单）
+// 订单核验
 function buildDeliveryTextFromItems(items, shopId) {
   const lines = [];
   lines.push('店铺ID：' + (shopId || me.shop_id));
@@ -1199,25 +1238,15 @@ async function loadOrders() {
       const itemsHtml = items.map(it => `
         <div class="order-item">
           <img src="${it.preview_url || ('/api/preview/' + it.image_id)}" data-view-shot="${it.preview_url || ('/api/preview/' + it.image_id)}" alt="">
-          <div class="oi-info">
-            <b>编号 ${it.image_number !== undefined ? it.image_number : it.number}</b><br>
-            分类：${escapeHtml(it.parent_name || '')} / ${escapeHtml(it.sub_name || '')}<br>
-            价格：${escapeHtml(formatPrice(it.price))}
-          </div>
+          <div class="oi-info"><b>编号 ${it.image_number !== undefined ? it.image_number : it.number}</b><br>分类：${escapeHtml(it.parent_name || '')} / ${escapeHtml(it.sub_name || '')}<br>价格：${escapeHtml(formatPrice(it.price))}</div>
         </div>`).join('');
       return `<div class="order-card">
-        <div class="order-head">
-          <div style="font-weight:700;font-size:12px">订单 #${o.id} · 共 ${items.length} 张 · 合计 ${formatPrice(o.total_price)}</div>
-          <span class="badge ${badgeClass}">${badgeText}</span>
-        </div>
+        <div class="order-head"><div style="font-weight:700;font-size:12px">订单 #${o.id} · 共 ${items.length} 张 · 合计 ${formatPrice(o.total_price)}</div><span class="badge ${badgeClass}">${badgeText}</span></div>
         <div style="font-size:12px;color:#4b5563">付款微信名：<b>${escapeHtml(o.buyer_wechat || '')}</b></div>
         <div style="font-size:11px;color:#6b7280;margin-top:3px">提交时间：${new Date(o.created_at).toLocaleString()}</div>
         <div class="order-items">${itemsHtml}</div>
         <div><img class="order-shot" src="${o.screenshot_url}" data-view-shot="${o.screenshot_url}" alt="付款截图"></div>
-        <div class="row" style="margin-top:8px">
-          ${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架全部</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}
-          ${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制合并发货文案</button>` : ''}
-        </div>
+        <div class="row" style="margin-top:8px">${o.status === 'pending' ? `<button class="btn small" data-order-confirm="${o.id}">确认收款并下架全部</button><button class="btn danger small" data-order-reject="${o.id}">拒绝</button>` : ''}${o.status === 'confirmed' ? `<button class="btn small gray" data-order-copy="${o.id}">复制合并发货文案</button>` : ''}</div>
       </div>`;
     }).join('') || '<div style="color:#9ca3af;font-size:12px">还没有订单</div>';
     $('orderList').querySelectorAll('[data-view-shot]').forEach(img => { img.onclick = () => { $('viewerImg').src = img.dataset.viewShot; $('imgViewerModal').classList.add('show'); }; });
@@ -1229,8 +1258,7 @@ async function loadOrders() {
           const d = await api('/api/admin/orders/' + btn.dataset.orderConfirm + '/confirm', { method: 'POST' });
           const dl = d.delivery || {};
           const items = Array.isArray(dl.items) ? dl.items : [];
-          const text = buildDeliveryTextFromItems(items, dl.shop_id || me.shop_id);
-          $('deliverText').value = text;
+          $('deliverText').value = buildDeliveryTextFromItems(items, dl.shop_id || me.shop_id);
           $('deliverModal').classList.add('show');
           await loadOrders(); await loadCategories(); if (currentTargetId) loadImages();
         } catch (e) { alert(e.message); btn.disabled = false; }
@@ -1241,8 +1269,7 @@ async function loadOrders() {
       btn.onclick = () => {
         const order = orders.find(o => String(o.id) === String(btn.dataset.orderCopy));
         if (!order) return;
-        const text = buildDeliveryTextFromItems(order.items || [], me.shop_id);
-        $('deliverText').value = text;
+        $('deliverText').value = buildDeliveryTextFromItems(order.items || [], me.shop_id);
         $('deliverModal').classList.add('show');
       };
     });
