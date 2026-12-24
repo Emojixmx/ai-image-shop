@@ -6,123 +6,141 @@
 <title>AI 图片小铺</title>
 <style>
 :root{
-  --cream:#f6f1e9;
-  --paper:#fffdf9;
-  --ink:#232220;
-  --muted:#756e66;
-  --line:#e8dfd2;
-  --accent:#8b7355;
-  --dark:#2b2926;
-  --soft:#efe8dc;
+  --cream-bg:#FBF6EE;
+  --cream-soft:#F4ECE1;
+  --cream-line:#E7DDD0;
+  --paper:#FFFDF9;
+  --ink:#242424;
+  --ink-soft:#6E6E6E;
+  --gray-soft:#F2F2F2;
+  --gray-line:#E4E4E4;
+  --dark:#2C2C2C;
+  --accent-light:#EDE3D4;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{overflow-y:scroll;scrollbar-width:thin}
 ::-webkit-scrollbar{width:9px}
-::-webkit-scrollbar-track{background:var(--cream)}
-::-webkit-scrollbar-thumb{background:#cbbfa9;border-radius:5px}
-body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:var(--cream);min-height:100vh;color:var(--ink);padding-bottom:84px}
-.wrap{max-width:1100px;margin:0 auto;padding:22px 14px 20px}
+::-webkit-scrollbar-track{background:var(--cream-bg)}
+::-webkit-scrollbar-thumb{background:#d9cfc1;border-radius:5px}
+body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:var(--cream-bg);min-height:100vh;color:var(--ink);padding-bottom:84px}
 
-/* 首页背景图 */
+/* 输入店铺 ID 的入口页：浅奶油纯色，不放图 */
 #entryView{
   min-height:100vh;
-  margin:0;
-  max-width:none;
   display:flex;
   align-items:center;
   justify-content:center;
   padding:24px 16px;
+  background:linear-gradient(180deg,#FFFCF7 0%,#F6EFE5 100%);
+}
+.entry{max-width:400px;width:100%;background:rgba(255,253,249,.96);border:1px solid var(--cream-line);border-radius:20px;padding:30px 24px;box-shadow:0 18px 50px rgba(80,70,55,.12);text-align:center}
+.entry h1{font-size:26px;margin-bottom:8px;color:var(--ink);letter-spacing:1px}
+.entry p{font-size:14px;color:var(--ink-soft);margin-bottom:18px}
+.entry input{width:100%;padding:13px 15px;border:1.5px solid var(--cream-line);border-radius:12px;font-size:17px;text-align:center;letter-spacing:2px;outline:none;margin-bottom:12px;background:#fff}
+.entry input:focus{border-color:#b8aea0}
+.entry .btn{width:100%;padding:13px;border:none;border-radius:12px;background:var(--dark);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.entry .btn:hover{background:#3a3a3a}
+.entry .msg{font-size:13px;color:#b44a3c;margin-top:10px;min-height:18px}
+
+/* 进入店铺后的整页：这张图做背景 */
+#shopView{
+  min-height:100vh;
   background:
-    linear-gradient(rgba(35,33,30,.38), rgba(35,33,30,.46)),
+    linear-gradient(rgba(255,250,242,.55), rgba(255,250,242,.70)),
     url('https://img.imgbed.dev/file/1798117858874_IMG_25233.jpg') center center / cover no-repeat fixed;
 }
-.entry{max-width:400px;width:100%;background:rgba(255,253,249,.94);border:1px solid rgba(255,255,255,.65);border-radius:20px;padding:30px 24px;box-shadow:0 22px 60px rgba(0,0,0,.28);text-align:center;backdrop-filter:blur(8px)}
-.entry h1{font-size:26px;margin-bottom:8px;color:var(--ink);letter-spacing:1px}
-.entry p{font-size:14px;color:var(--muted);margin-bottom:18px}
-.entry input{width:100%;padding:13px 15px;border:1.5px solid var(--line);border-radius:12px;font-size:17px;text-align:center;letter-spacing:2px;outline:none;margin-bottom:12px;background:#fff}
-.entry input:focus{border-color:var(--accent)}
-.entry .btn{width:100%;padding:13px;border:none;border-radius:12px;background:var(--dark);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
-.entry .btn:hover{background:#413d38}
-.entry .msg{font-size:13px;color:#b23a2b;margin-top:10px;min-height:18px}
+.shop-inner{max-width:1100px;margin:0 auto;padding:22px 14px 24px}
 
-.shop-header{display:flex;align-items:center;gap:10px;background:var(--paper);border:1px solid var(--line);padding:12px 14px;border-radius:16px;color:var(--ink);margin-bottom:14px;flex-wrap:wrap;box-shadow:0 4px 16px rgba(60,50,35,.06)}
-.shop-avatar{width:44px;height:44px;border-radius:50%;background:var(--soft);color:var(--dark);font-weight:800;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;border:1px solid var(--line)}
+.shop-header{display:flex;align-items:center;gap:10px;background:rgba(255,253,249,.90);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.7);padding:12px 14px;border-radius:16px;color:var(--ink);margin-bottom:14px;flex-wrap:wrap;box-shadow:0 6px 20px rgba(80,70,55,.08)}
+.shop-avatar{width:44px;height:44px;border-radius:50%;background:var(--cream-soft);color:var(--ink);font-weight:800;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;border:1px solid var(--cream-line)}
 .shop-avatar img{width:100%;height:100%;object-fit:cover}
 .shop-meta{flex:1;min-width:0}
 .shop-meta .name{font-weight:700;font-size:16px}
-.shop-meta .sid{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:2px}
-.copy-mini{border:none;background:var(--soft);color:var(--dark);padding:3px 8px;border-radius:6px;font-size:11px;cursor:pointer}
-.shop-change{border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 10px;border-radius:10px;font-size:13px;cursor:pointer;white-space:nowrap}
+.shop-meta .sid{font-size:12px;color:var(--ink-soft);display:flex;align-items:center;gap:6px;margin-top:2px}
+.copy-mini{border:none;background:var(--cream-soft);color:#444;padding:3px 8px;border-radius:6px;font-size:11px;cursor:pointer}
+.shop-change{border:1px solid var(--cream-line);background:#fff;color:var(--ink);padding:8px 10px;border-radius:10px;font-size:13px;cursor:pointer;white-space:nowrap}
+
 .folder-wrap{position:relative}
 .folder-tabs{display:flex;gap:6px;padding-left:6px}
-.folder-tab{position:relative;border:none;padding:11px 20px;border-radius:14px 14px 0 0;font-size:15px;font-weight:700;cursor:pointer;background:#e2d8c8;color:#5f574d;transition:.25s}
-.folder-tab.active{background:var(--paper);color:var(--ink);transform:translateY(1px);z-index:2}
-.folder-body{background:var(--paper);border:1px solid var(--line);border-top:none;border-radius:0 18px 18px 18px;overflow:hidden;box-shadow:0 16px 40px rgba(60,50,35,.10);min-height:360px}
+.folder-tab{position:relative;border:none;padding:11px 20px;border-radius:14px 14px 0 0;font-size:15px;font-weight:700;cursor:pointer;background:rgba(244,236,225,.88);color:#5f5f5f;transition:.25s;border:1px solid var(--cream-line);border-bottom:none}
+.folder-tab.active{background:rgba(255,253,249,.96);color:var(--ink);transform:translateY(1px);z-index:2}
+.folder-body{background:rgba(255,253,249,.86);backdrop-filter:blur(6px);border:1px solid var(--cream-line);border-top:none;border-radius:0 18px 18px 18px;overflow:hidden;box-shadow:0 16px 40px rgba(80,70,55,.12);min-height:360px}
 .folder-track{display:flex;width:200%;transition:transform .38s cubic-bezier(.22,1,.36,1)}
 .folder-pane{width:50%;padding:18px 14px 24px;flex-shrink:0}
+
 .search-box{margin-bottom:14px}
-.search-box input{width:100%;padding:11px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:14px;outline:none;background:#fff}
-.search-box input:focus{border-color:var(--accent)}
+.search-box input{width:100%;padding:11px 14px;border:1.5px solid var(--cream-line);border-radius:12px;font-size:14px;outline:none;background:rgba(255,255,255,.92)}
+.search-box input:focus{border-color:#b8aea0}
+
 .crumb{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.crumb button{border:none;background:var(--soft);color:var(--dark);padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer}
-.crumb .title{font-size:15px;font-weight:700;color:#3a352f}
+.crumb button{border:none;background:var(--cream-soft);color:#444;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer}
+.crumb .title{font-size:15px;font-weight:700;color:#333}
+
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:11px}
 @media (min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:14px}}
 @media (min-width:920px){.grid{grid-template-columns:repeat(4,1fr);gap:16px}}
-.block{border-radius:16px;min-height:120px;padding:12px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 8px 20px rgba(60,50,35,.12);transition:.22s;color:#fff;background:var(--c,#8b7355)}
+
+/* 分类方块：统一浅奶油，深灰字 */
+.block{border-radius:16px;min-height:120px;padding:12px;cursor:pointer;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:0 8px 20px rgba(80,70,55,.10);transition:.22s;color:var(--ink);background:var(--c,#EFE5D8)}
 .block:hover{transform:translateY(-3px) scale(1.02)}
-.block.cover{background-size:cover;background-position:center}
-.block.cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,26,22,.18),rgba(30,26,22,.68))}
-.block.color::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,0) 55%,rgba(0,0,0,.20))}
+.block.cover{background-size:cover;background-position:center;color:#fff}
+.block.cover::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,30,30,.18),rgba(30,30,30,.62))}
+.block.color::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,0) 60%,rgba(0,0,0,.04))}
 .block .inner{position:relative;z-index:1;width:100%}
-.block .name{font-size:16px;font-weight:800;line-height:1.35;text-shadow:0 2px 6px rgba(0,0,0,.4);word-break:break-all}
-.block .sub{margin-top:7px;font-size:12px;opacity:.92;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+.block .name{font-size:16px;font-weight:800;line-height:1.35;word-break:break-all}
+.block.color .name{color:#2c2c2c;text-shadow:none}
+.block.cover .name{color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+.block .sub{margin-top:7px;font-size:12px;font-weight:500}
+.block.color .sub{color:#5d5d5d;opacity:.9}
+.block.cover .sub{color:#fff;opacity:.92;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+
 .photo-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:11px}
 @media (min-width:640px){.photo-grid{grid-template-columns:repeat(3,1fr);gap:14px}}
-.photo-card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;transition:.2s;box-shadow:0 6px 16px rgba(60,50,35,.07);position:relative}
-.photo-card:hover{transform:translateY(-3px);box-shadow:0 12px 24px rgba(60,50,35,.12)}
-.photo-card img{width:100%;aspect-ratio:1/1;object-fit:contain;display:block;background:#f4efe6}
-.photo-card .bar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 9px;font-size:12px;font-weight:700;color:#3b352e}
-.photo-card .price{color:#a14e34}
+.photo-card{background:rgba(255,255,255,.94);border:1px solid var(--cream-line);border-radius:14px;overflow:hidden;cursor:pointer;transition:.2s;box-shadow:0 6px 16px rgba(80,70,55,.07);position:relative}
+.photo-card:hover{transform:translateY(-3px);box-shadow:0 12px 24px rgba(80,70,55,.12)}
+.photo-card img{width:100%;aspect-ratio:1/1;object-fit:contain;display:block;background:#f7f3ec}
+.photo-card .bar{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 9px;font-size:12px;font-weight:700;color:#333}
+.photo-card .price{color:#b44a3c}
 .cart-mini{border:none;background:var(--dark);color:#fff;border-radius:8px;padding:4px 7px;font-size:11px;cursor:pointer;white-space:nowrap}
-.cart-mini.in-cart{background:var(--accent)}
-.empty{text-align:center;color:#988f83;padding:40px 10px;font-size:14px}
-.modal{position:fixed;inset:0;background:rgba(25,22,18,.62);display:none;align-items:center;justify-content:center;padding:16px;z-index:60}
+.cart-mini.in-cart{background:#8d8d8d}
+.empty{text-align:center;color:#8a8a8a;padding:40px 10px;font-size:14px}
+
+.modal{position:fixed;inset:0;background:rgba(25,25,25,.58);display:none;align-items:center;justify-content:center;padding:16px;z-index:60}
 .modal.show{display:flex}
-.modal-box{background:var(--paper);border-radius:18px;padding:20px;width:100%;max-width:480px;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3);border:1px solid var(--line)}
+.modal-box{background:var(--paper);border-radius:18px;padding:20px;width:100%;max-width:480px;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3);border:1px solid var(--cream-line)}
 .modal-box h2{font-size:19px;margin-bottom:12px}
 .field{margin-bottom:12px}
-.field label{display:block;font-size:13px;color:#5d564e;margin-bottom:6px}
-.field input{width:100%;padding:11px 13px;border:1.5px solid var(--line);border-radius:10px;font-size:15px;outline:none;background:#fff}
-.field input:focus{border-color:var(--accent)}
+.field label{display:block;font-size:13px;color:#555;margin-bottom:6px}
+.field input{width:100%;padding:11px 13px;border:1.5px solid var(--cream-line);border-radius:10px;font-size:15px;outline:none;background:#fff}
+.field input:focus{border-color:#b8aea0}
 .btn{width:100%;padding:12px;border:none;border-radius:10px;background:var(--dark);color:#fff;font-size:15px;font-weight:700;cursor:pointer}
-.btn:hover{background:#413d38}
-.btn.ghost{background:var(--soft);color:var(--dark);margin-top:8px}
+.btn:hover{background:#3a3a3a}
+.btn.ghost{background:var(--cream-soft);color:#333;margin-top:8px}
 .msg{margin-top:10px;font-size:14px;min-height:20px;text-align:center}
 .msg.ok{color:#4f7a5a}
-.msg.err{color:#b23a2b}
-.tip{font-size:12px;color:#7a7268;margin-top:10px;line-height:1.6;background:#f5efe6;padding:10px;border-radius:10px}
-.qr-box{background:#f5efe6;border:1px dashed #cdbfa9;border-radius:12px;padding:12px;text-align:center;margin-bottom:12px}
+.msg.err{color:#b44a3c}
+.tip{font-size:12px;color:#777;margin-top:10px;line-height:1.6;background:#f7f2ea;padding:10px;border-radius:10px}
+.qr-box{background:#f7f2ea;border:1px dashed #d6cbbb;border-radius:12px;padding:12px;text-align:center;margin-bottom:12px}
 .qr-box img{max-width:190px;border-radius:10px;display:block;margin:0 auto 6px}
-.shot-preview{width:100%;max-height:160px;object-fit:contain;border-radius:10px;margin-top:8px;display:none;border:1px solid var(--line)}
+.shot-preview{width:100%;max-height:160px;object-fit:contain;border-radius:10px;margin-top:8px;display:none;border:1px solid var(--cream-line)}
 #photoViewerModal .modal-box{max-width:580px;text-align:center}
-#viewerFullImg{max-width:100%;max-height:68vh;object-fit:contain;border-radius:10px;background:#f4efe6;display:block;margin:0 auto}
-.viewer-price{font-size:16px;font-weight:800;color:#a14e34;margin:6px 0 2px}
+#viewerFullImg{max-width:100%;max-height:68vh;object-fit:contain;border-radius:10px;background:#f7f3ec;display:block;margin:0 auto}
+.viewer-price{font-size:16px;font-weight:800;color:#b44a3c;margin:6px 0 2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.cart-item,.buy-item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
-.cart-item img,.buy-item img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex-shrink:0}
+.cart-item,.buy-item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--cream-line)}
+.cart-item img,.buy-item img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--cream-line);flex-shrink:0}
 .cart-item .info,.buy-item .info{flex:1;min-width:0;font-size:13px}
-.cart-item .info .sub,.buy-item .info .sub{font-size:11px;color:var(--muted);margin-top:2px}
-.cart-item .price,.buy-item .price{color:#a14e34;font-weight:700;font-size:12px;margin-top:2px}
-.cart-remove{border:none;background:#f3e4df;color:#9c3d2e;border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer}
+.cart-item .info .sub,.buy-item .info .sub{font-size:11px;color:#777;margin-top:2px}
+.cart-item .price,.buy-item .price{color:#b44a3c;font-weight:700;font-size:12px;margin-top:2px}
+.cart-remove{border:none;background:#f5e6e3;color:#a14a3d;border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer}
 .cart-total{font-weight:700;margin:10px 0;font-size:14px}
-.cart-empty{color:#988f83;font-size:13px;text-align:center;padding:20px 0}
+.cart-empty{color:#8a8a8a;font-size:13px;text-align:center;padding:20px 0}
+
 .bottom-cart-bar{position:fixed;right:16px;bottom:18px;z-index:50;display:none}
-.bottom-cart-btn{display:flex;align-items:center;gap:6px;background:var(--dark);color:#fff;border:none;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:700;box-shadow:0 8px 24px rgba(43,41,38,.35);cursor:pointer;transition:.2s}
+.bottom-cart-btn{display:flex;align-items:center;gap:6px;background:var(--dark);color:#fff;border:none;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:700;box-shadow:0 8px 24px rgba(44,44,44,.30);cursor:pointer;transition:.2s}
 .bottom-cart-btn:active{transform:scale(.96)}
-.bottom-cart-btn.cart-active{background:var(--accent)}
+.bottom-cart-btn.cart-active{background:#6f6f6f}
 .cart-badge{background:#fff;color:var(--dark);border-radius:999px;padding:1px 7px;font-size:12px;font-weight:800;line-height:1.4}
-.cart-active .cart-badge{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -137,33 +155,35 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
   </div>
 </div>
 
-<div id="shopView" class="wrap" style="display:none">
-  <div class="shop-header">
-    <div class="shop-avatar" id="shopAvatar"></div>
-    <div class="shop-meta">
-      <div class="name" id="shopName"></div>
-      <div class="sid">店铺 ID：<span id="shopIdText"></span><button class="copy-mini" id="copyShopIdBtn">复制</button></div>
+<div id="shopView" style="display:none">
+  <div class="shop-inner">
+    <div class="shop-header">
+      <div class="shop-avatar" id="shopAvatar"></div>
+      <div class="shop-meta">
+        <div class="name" id="shopName"></div>
+        <div class="sid">店铺 ID：<span id="shopIdText"></span><button class="copy-mini" id="copyShopIdBtn">复制</button></div>
+      </div>
+      <button class="shop-change" id="changeShopBtn">换店铺</button>
     </div>
-    <button class="shop-change" id="changeShopBtn">换店铺</button>
-  </div>
-  <div class="folder-wrap">
-    <div class="folder-tabs">
-      <button class="folder-tab active" id="tabShowcase">展示橱窗</button>
-      <button class="folder-tab" id="tabClaim">领取图片</button>
-    </div>
-    <div class="folder-body">
-      <div class="folder-track" id="folderTrack">
-        <div class="folder-pane">
-          <div class="search-box" id="showSearchWrap" style="display:none"><input id="showSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
-          <div id="showCrumb" class="crumb" style="display:none"><button id="showBackBtn">← 返回</button><span class="title" id="showCrumbTitle"></span></div>
-          <div id="showGrid" class="grid"></div>
-          <div id="showEmpty" class="empty" style="display:none"></div>
-        </div>
-        <div class="folder-pane">
-          <div class="search-box" id="claimSearchWrap" style="display:none"><input id="claimSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
-          <div id="claimCrumb" class="crumb" style="display:none"><button id="claimBackBtn">← 返回</button><span class="title" id="claimCrumbTitle"></span></div>
-          <div id="claimGrid" class="grid"></div>
-          <div id="claimEmpty" class="empty" style="display:none"></div>
+    <div class="folder-wrap">
+      <div class="folder-tabs">
+        <button class="folder-tab active" id="tabShowcase">展示橱窗</button>
+        <button class="folder-tab" id="tabClaim">领取图片</button>
+      </div>
+      <div class="folder-body">
+        <div class="folder-track" id="folderTrack">
+          <div class="folder-pane">
+            <div class="search-box" id="showSearchWrap" style="display:none"><input id="showSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
+            <div id="showCrumb" class="crumb" style="display:none"><button id="showBackBtn">← 返回</button><span class="title" id="showCrumbTitle"></span></div>
+            <div id="showGrid" class="grid"></div>
+            <div id="showEmpty" class="empty" style="display:none"></div>
+          </div>
+          <div class="folder-pane">
+            <div class="search-box" id="claimSearchWrap" style="display:none"><input id="claimSearch" type="text" placeholder="搜索小分类（边输边匹配）..."></div>
+            <div id="claimCrumb" class="crumb" style="display:none"><button id="claimBackBtn">← 返回</button><span class="title" id="claimCrumbTitle"></span></div>
+            <div id="claimGrid" class="grid"></div>
+            <div id="claimEmpty" class="empty" style="display:none"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -236,6 +256,9 @@ let buyingImage = null, shotDataUrl = '', claimingSubId = null, viewingImage = n
 let cart = [];
 let pendingBuyItems = [];
 let buyMode = 'single';
+
+const CREAM_PALETTE = ['#F3E9DC','#EFE4D6','#F6EFE6','#EADFD1','#F1E7DB','#E8DCCB'];
+function creamColor(id){ return CREAM_PALETTE[Math.abs(Number(id)||0)%CREAM_PALETTE.length]; }
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function formatPrice(p) { if (p === undefined || p === null || String(p).trim() === '') return '未定价'; const s = String(p).trim(); return /[¥￥元]/.test(s) ? s : '¥' + s; }
@@ -365,7 +388,7 @@ function renderShowTop() {
   empty.style.display = 'none';
   grid.innerHTML = showTop.map(c => {
     const hasCover = !!c.cover;
-    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || '#8b7355'}`;
+    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${creamColor(c.id)}`;
     return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.subCount ? c.subCount + ' 个小分类' : '点击进入'}</div></div></div>`;
   }).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowParent(Number(el.dataset.id), el.dataset.name); });
@@ -387,7 +410,7 @@ function renderShowChildren() {
   if (!showChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
   if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
   empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || '#8b7355'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张在售 · 点击看图</div></div></div>`).join('');
+  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">${c.imageCount} 张在售 · 点击看图</div></div></div>`).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openShowSub(Number(el.dataset.id), el.dataset.name); });
 }
 async function openShowSub(id, name) {
@@ -445,7 +468,7 @@ function openBuyModalCommon() {
   document.getElementById('buyMsg').textContent = '';
   const qrBox = document.getElementById('qrBox');
   if (shopInfo && shopInfo.payment_qr) qrBox.innerHTML = `<div style="font-size:13px;color:#6b7280;margin-bottom:6px">卖家收款码</div><img src="${shopInfo.payment_qr}" alt="收款码">`;
-  else qrBox.innerHTML = `<div style="font-size:13px;color:#b23a2b">卖家暂未上传收款码，请联系卖家</div>`;
+  else qrBox.innerHTML = `<div style="font-size:13px;color:#b44a3c">卖家暂未上传收款码，请联系卖家</div>`;
   document.getElementById('buyModal').classList.add('show');
 }
 function openBuyModalSingle(item) {
@@ -509,7 +532,7 @@ function renderClaimTop() {
   empty.style.display = 'none';
   grid.innerHTML = claimTop.map(c => {
     const hasCover = !!c.cover;
-    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${c.color || '#8b7355'}`;
+    const style = hasCover ? `background-image:url('${c.cover}')` : `--c:${creamColor(c.id)}`;
     return `<div class="block ${hasCover ? 'cover' : 'color'}" style="${style}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击选小分类领取</div></div></div>`;
   }).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimParent(Number(el.dataset.id), el.dataset.name); });
@@ -530,7 +553,7 @@ function renderClaimChildren() {
   if (!claimChildren.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '这个大分类下还没有小分类'; return; }
   if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; empty.textContent = '没有找到相关小分类'; return; }
   empty.style.display = 'none';
-  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${c.color || '#8b7355'}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击输入编号密码领取</div></div></div>`).join('');
+  grid.innerHTML = list.map(c => `<div class="block color" style="--c:${creamColor(c.id)}" data-id="${c.id}" data-name="${escapeHtml(c.name)}"><div class="inner"><div class="name">${escapeHtml(c.name)}</div><div class="sub">点击输入编号密码领取</div></div></div>`).join('');
   grid.querySelectorAll('.block').forEach(el => { el.onclick = () => openClaimModal(Number(el.dataset.id), el.dataset.name); });
 }
 document.getElementById('claimBackBtn').onclick = () => { if (claimParentId) loadClaimTop(); };
