@@ -59,6 +59,7 @@ function normalizeDB(db) {
     if (i.enabled === undefined) i.enabled = 1;
     if (i.claimed === undefined) i.claimed = 0;
     if (i.watermark_combo_id === undefined) i.watermark_combo_id = '';
+    if (i.temp_watermark === undefined) i.temp_watermark = null;
     if (i.sort_order === undefined) i.sort_order = i.number || i.id || 0;
   });
 
@@ -377,15 +378,13 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
     const file = req.files[i];
     const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
     let previewKey = '';
-    if (previewList[i]) {
-      try { previewKey = saveDataUrl(previewList[i], PREVIEW_DIR); } catch (e) {}
-    }
+    if (previewList[i]) { try { previewKey = saveDataUrl(previewList[i], PREVIEW_DIR); } catch (e) {} }
     maxNum++; maxId++; maxSort++;
     const img = {
       id: maxId, seller_id: sellerId, category_id: catId, number: maxNum,
-      sort_order: maxSort,
-      file_key: file.filename, preview_key: previewKey,
+      sort_order: maxSort, file_key: file.filename, preview_key: previewKey,
       watermark_combo_id: comboIdList[i] ? String(comboIdList[i]) : '',
+      temp_watermark: null,
       original_name: file.originalname, mime_type: file.mimetype,
       password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
       enabled: 1, claimed: 0, created_at: new Date().toISOString()
@@ -428,7 +427,6 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
     const claim = claimFiles[i];
     const display = displayFiles[i];
     const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
-
     const claimExt = path.extname(claim.originalname) || (claim.mimetype === 'image/png' ? '.png' : '.jpg');
     const displayExt = path.extname(display.originalname) || (display.mimetype === 'image/png' ? '.png' : '.jpg');
     const claimKey = crypto.randomUUID() + claimExt;
@@ -439,9 +437,8 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
     maxNum++; maxId++; maxSort++;
     const img = {
       id: maxId, seller_id: sellerId, category_id: catId, number: maxNum,
-      sort_order: maxSort,
-      file_key: claimKey, preview_key: previewKey,
-      watermark_combo_id: '',
+      sort_order: maxSort, file_key: claimKey, preview_key: previewKey,
+      watermark_combo_id: '', temp_watermark: null,
       original_name: claim.originalname, mime_type: claim.mimetype,
       password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
       enabled: 1, claimed: 0, created_at: new Date().toISOString()
@@ -466,10 +463,7 @@ app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
   const idSet = new Set(imgs.map(i => i.id));
   const validOrder = order.map(Number).filter(id => idSet.has(id));
   if (validOrder.length !== imgs.length) return res.status(400).json({ error: '排序列表不完整' });
-  validOrder.forEach((id, idx) => {
-    const img = db.images.find(i => i.id === id);
-    if (img) img.sort_order = idx + 1;
-  });
+  validOrder.forEach((id, idx) => { const img = db.images.find(i => i.id === id); if (img) img.sort_order = idx + 1; });
   saveDB(db);
   res.json({ ok: true });
 });
@@ -486,7 +480,9 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
     .map(i => ({
       id: i.id, number: i.number, original_name: i.original_name,
       enabled: i.enabled, claimed: i.claimed, has_preview: !!i.preview_key,
-      watermark_combo_id: i.watermark_combo_id || '', plain_password: i.plain_password || '',
+      watermark_combo_id: i.watermark_combo_id || '',
+      temp_watermark: i.temp_watermark || null,
+      plain_password: i.plain_password || '',
       sort_order: i.sort_order
     })));
 });
@@ -501,7 +497,7 @@ app.get('/api/admin/images/:id/raw', requireAdmin, (req, res) => {
 });
 
 app.put('/api/admin/images/:id/preview', requireAdmin, (req, res) => {
-  const { previewDataUrl, watermarkComboId } = req.body;
+  const { previewDataUrl, watermarkComboId, tempWatermark } = req.body;
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
@@ -514,6 +510,7 @@ app.put('/api/admin/images/:id/preview', requireAdmin, (req, res) => {
     }
     img.preview_key = key;
     if (watermarkComboId !== undefined) img.watermark_combo_id = String(watermarkComboId || '');
+    if (tempWatermark !== undefined) img.temp_watermark = tempWatermark;
     saveDB(db);
     res.json({ ok: true, watermark_combo_id: img.watermark_combo_id });
   } catch (e) { res.status(400).json({ error: e.message }); }
