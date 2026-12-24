@@ -269,6 +269,8 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
         <div class="toolbar">
           <input id="batchPriceInput" placeholder="一键定价金额，例如 9.9" style="width:150px;padding:5px 7px;border:1px solid var(--cream-line);border-radius:8px;font-size:11px">
           <button class="btn small" id="applyBatchPriceBtn">一键定价</button>
+          <button class="btn gray small" id="pricePlusBtn">价格 +2</button>
+          <button class="btn gray small" id="priceMinusBtn">价格 -2</button>
         </div>
 
         <div class="msg" id="batchWmMsg"></div>
@@ -438,14 +440,25 @@ async function api(url, opts = {}) {
   if (!r.ok) throw new Error(data.error || '请求失败');
   return data;
 }
-function copyText(text, btn) {
-  const done = () => { const old = btn.textContent; btn.textContent = '已复制'; setTimeout(() => btn.textContent = old, 1200); };
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-  else fallbackCopy(text, done);
+function copyText(text, btn, onDone) {
+  const done = () => {
+    const old = btn.textContent;
+    btn.textContent = '已复制';
+    setTimeout(() => btn.textContent = old, 1200);
+    if (typeof onDone === 'function') onDone();
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, btn, done));
+  } else {
+    fallbackCopy(text, btn, done);
+  }
 }
 function fallbackCopy(text, btn, done) {
-  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove();
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
   if (ok) done(); else prompt('自动复制失败，请长按复制：', text);
 }
 function setAvatar(el, avatar, username) { if (avatar) el.innerHTML = `<img src="${avatar}" alt="">`; else el.textContent = (username || '?').slice(0, 1).toUpperCase(); }
@@ -974,7 +987,22 @@ function renderImages() {
   grid.querySelectorAll('[data-act]').forEach(el => { el.onclick = async e => {
     const act = el.dataset.act; const id = Number(el.dataset.id);
     if (act === 'edit') { openImgEdit(id); return; }
-    if (act === 'copy') { const item = currentImages.find(x => x.id === id); if (!item) return; const text = `店铺ID：${me.shop_id}\n分类：${currentParentName} / ${currentTargetName}\n网站：${location.origin}\n编号：${item.number}\n密码：${item.plain_password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`; copyText(text, el); }
+    if (act === 'copy') {
+      const item = currentImages.find(x => x.id === id); if (!item) return;
+      const text = `店铺ID：${me.shop_id}\n分类：${currentParentName} / ${currentTargetName}\n网站：${location.origin}\n编号：${item.number}\n密码：${item.plain_password || ''}\n打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。`;
+      copyText(text, el, async () => {
+        try {
+          await api('/api/admin/images/' + id + '/unpublish', { method: 'PUT' });
+          $('batchWmMsg').textContent = `已复制编号 ${item.number} 的领取信息，并已自动下架`;
+          $('batchWmMsg').className = 'msg ok';
+          await loadImages();
+          await loadCategories();
+        } catch (err) {
+          $('batchWmMsg').textContent = '复制成功，但自动下架失败：' + err.message;
+          $('batchWmMsg').className = 'msg err';
+        }
+      });
+    }
     else if (act === 'price') { const item = currentImages.find(x => x.id === id); const v = prompt('输入这张图的价格（留空=未定价）', item ? (item.price || '') : ''); if (v === null) return; try { await api('/api/admin/images/' + id + '/price', { method: 'PUT', body: JSON.stringify({ price: v }) }); loadImages(); } catch (e) { alert(e.message); } }
     else if (act === 'wm') { openImgEdit(id); }
     else if (act === 'toggle') { await api('/api/admin/images/' + id + '/toggle', { method: 'PUT' }); loadImages(); loadCategories(); }
@@ -993,6 +1021,18 @@ async function loadImages() {
 
 $('publishDraftsBtn').onclick = async () => { if (!currentTargetId) return; if (!confirm('确定把当前小分类所有“待上架”图片全部上架？')) return; try { const d = await api('/api/admin/categories/' + currentTargetId + '/publish-drafts', { method: 'POST' }); $('batchWmMsg').textContent = `已上架 ${d.count || 0} 张待上架图片`; $('batchWmMsg').className = 'msg ok'; loadImages(); loadCategories(); } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; } };
 $('applyBatchPriceBtn').onclick = async () => { if (!currentTargetId) return; const price = $('batchPriceInput').value.trim(); if (!confirm('确定把当前小分类全部图片价格设为：' + (price || '未定价') + '？')) return; try { await api('/api/admin/categories/' + currentTargetId + '/batch-price', { method: 'PUT', body: JSON.stringify({ price }) }); $('batchWmMsg').textContent = '已一键定价：' + (price || '未定价'); $('batchWmMsg').className = 'msg ok'; loadImages(); } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; } };
+async function adjustAllPrices(delta) {
+  if (!currentTargetId) return;
+  if (!confirm(`确定把当前小分类所有有价格的图片价格统一${delta > 0 ? '加' : '减'} ${Math.abs(delta)} 吗？`)) return;
+  try {
+    const d = await api('/api/admin/categories/' + currentTargetId + '/price-adjust', { method: 'PUT', body: JSON.stringify({ delta }) });
+    $('batchWmMsg').textContent = `已调整 ${d.adjusted || 0} 张价格` + (d.skipped ? `，跳过 ${d.skipped} 张未定价/无效价格` : '');
+    $('batchWmMsg').className = 'msg ok';
+    loadImages();
+  } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; }
+}
+$('pricePlusBtn').onclick = () => adjustAllPrices(2);
+$('priceMinusBtn').onclick = () => adjustAllPrices(-2);
 $('reverseOrderBtn').onclick = async () => { if (!currentTargetId) return; if (!confirm('确定把当前小分类图片顺序倒过来？倒序后编号重新从 1 开始。')) return; try { await api('/api/admin/categories/' + currentTargetId + '/reverse', { method: 'POST' }); await loadImages(); $('batchWmMsg').textContent = '已一键倒序并重排编号'; $('batchWmMsg').className = 'msg ok'; } catch (e) { $('batchWmMsg').textContent = e.message; $('batchWmMsg').className = 'msg err'; } };
 
 function populateImgEditCombo(selected) { const sel = $('imgEditComboSelect'); sel.innerHTML = `<option value="">不使用组合</option>` + combos.map(c => `<option value="${c.id}" ${String(selected) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join(''); }
