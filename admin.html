@@ -100,6 +100,9 @@ th{color:#6b7280;font-weight:500;font-size:12px;white-space:nowrap}
 .temp-actions .btn{flex:1;min-width:96px}
 .wm-section-title{font-size:13px;font-weight:700;margin:10px 0 6px;color:#374151}
 .claim-record{font-size:12px;padding:5px 0;border-bottom:1px solid #f0f0f0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pair-cell{display:flex;align-items:center;gap:6px;min-width:0}
+.pair-thumb{width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #e5e7eb;background:#f3f4f6;flex-shrink:0}
+.pair-name{font-size:11px;color:#4b5563;word-break:break-all}
 </style>
 </head>
 <body>
@@ -345,6 +348,7 @@ let previewBgMode = 'gradient', previewBgImg = null, previewTimer = null;
 const wmImgCache = {};
 let imgSortable = null;
 let currentRawImgForEdit = null, tempWmItems = [], tempWmSelectedIdx = 0, tempWmDrag = null;
+let pairPreviewUrls = [];
 
 const BLEND_MODES = [
   { value: 'source-over', label: '正常' }, { value: 'multiply', label: '正片叠底' }, { value: 'screen', label: '滤色' }, { value: 'overlay', label: '叠加' },
@@ -753,6 +757,10 @@ $('uploadBtn').onclick = async () => {
 };
 
 // 分别上传
+function revokePairPreviewUrls() {
+  pairPreviewUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+  pairPreviewUrls = [];
+}
 $('displayFileInput').onchange = () => buildPairs();
 $('claimFileInput').onchange = () => buildPairs();
 $('buildPairsBtn').onclick = () => buildPairs();
@@ -767,9 +775,31 @@ function buildPairs() {
 }
 function renderPairs() {
   const table = $('separatePairTable'), btn = $('separateUploadBtn'), tbody = $('separatePairTbody');
+  revokePairPreviewUrls();
   if (!pendingPairs.length) { table.style.display = 'none'; btn.style.display = 'none'; tbody.innerHTML = ''; return; }
   table.style.display = 'table'; btn.style.display = 'inline-block';
-  tbody.innerHTML = pendingPairs.map((p, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(p.displayFile.name)}</td><td>${escapeHtml(p.claimFile.name)}</td><td><input class="pwd-input" data-pair="${idx}" value="${escapeHtml(p.pwd)}"></td><td><input class="pwd-input" data-pair-price="${idx}" value="${escapeHtml(p.price || '')}" placeholder="价格"></td></tr>`).join('');
+  tbody.innerHTML = pendingPairs.map((p, idx) => {
+    const dUrl = URL.createObjectURL(p.displayFile);
+    const cUrl = URL.createObjectURL(p.claimFile);
+    pairPreviewUrls.push(dUrl, cUrl);
+    return `<tr>
+      <td>${idx + 1}</td>
+      <td>
+        <div class="pair-cell">
+          <img class="pair-thumb" src="${dUrl}" alt="">
+          <div class="pair-name">${escapeHtml(p.displayFile.name)}</div>
+        </div>
+      </td>
+      <td>
+        <div class="pair-cell">
+          <img class="pair-thumb" src="${cUrl}" alt="">
+          <div class="pair-name">${escapeHtml(p.claimFile.name)}</div>
+        </div>
+      </td>
+      <td><input class="pwd-input" data-pair="${idx}" value="${escapeHtml(p.pwd)}"></td>
+      <td><input class="pwd-input" data-pair-price="${idx}" value="${escapeHtml(p.price || '')}" placeholder="价格"></td>
+    </tr>`;
+  }).join('');
   tbody.querySelectorAll('input[data-pair]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pair)].pwd = e.target.value; }; });
   tbody.querySelectorAll('input[data-pair-price]').forEach(inp => { inp.oninput = e => { pendingPairs[Number(e.target.dataset.pairPrice)].price = e.target.value; }; });
 }
