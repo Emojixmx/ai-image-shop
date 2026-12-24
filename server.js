@@ -53,6 +53,7 @@ function normalizeDB(db) {
     if (i.seller_id === undefined) i.seller_id = db.admins[0] ? db.admins[0].id : 1;
     if (i.preview_key === undefined) i.preview_key = '';
     if (i.enabled === undefined) i.enabled = 1;
+    if (i.draft === undefined) i.draft = 0;
     if (i.claimed === undefined) i.claimed = 0;
     if (i.watermark_combo_id === undefined) i.watermark_combo_id = '';
     if (i.temp_watermark === undefined) i.temp_watermark = null;
@@ -356,7 +357,7 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 同时上传 ----
+// ---- 同时上传：默认待上架 ----
 app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async (req, res) => {
   const { categoryId, passwords, previews, watermarkComboIds, prices } = req.body;
   let pwdList = [], previewList = [], comboIdList = [], priceList = [];
@@ -392,7 +393,7 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
       temp_watermark: null, price,
       original_name: file.originalname, mime_type: file.mimetype,
       password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
-      enabled: 1, claimed: 0, created_at: new Date().toISOString()
+      enabled: 0, draft: 1, claimed: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
     results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
@@ -401,7 +402,7 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
   res.json({ ok: true, images: results });
 });
 
-// ---- 分别上传 ----
+// ---- 分别上传：默认待上架 ----
 app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.fields([
   { name: 'displayFiles', maxCount: 200 },
   { name: 'claimFiles', maxCount: 200 }
@@ -442,7 +443,7 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
       watermark_combo_id: '', temp_watermark: null, price,
       original_name: claim.originalname, mime_type: claim.mimetype,
       password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
-      enabled: 1, claimed: 0, created_at: new Date().toISOString()
+      enabled: 0, draft: 1, claimed: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
     results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
@@ -490,6 +491,23 @@ app.post('/api/admin/categories/:id/reverse', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---- 一键上架当前小分类全部待上架 ----
+app.post('/api/admin/categories/:id/publish-drafts', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const catId = Number(req.params.id);
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  let count = 0;
+  db.images.filter(i => i.category_id === catId && i.seller_id === sellerId && i.draft === 1).forEach(i => {
+    i.draft = 0;
+    i.enabled = 1;
+    count++;
+  });
+  saveDB(db);
+  res.json({ ok: true, count });
+});
+
 app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -505,7 +523,7 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       return {
         id: i.id, number: i.number, original_name: i.original_name,
-        enabled: i.enabled, claimed: i.claimed, has_preview: !!i.preview_key,
+        enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, has_preview: !!i.preview_key,
         watermark_combo_id: i.watermark_combo_id || '',
         temp_watermark: i.temp_watermark || null,
         plain_password: i.plain_password || '',
@@ -603,7 +621,12 @@ app.put('/api/admin/images/:id/toggle', requireAdmin, (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
-  img.enabled = img.enabled ? 0 : 1;
+  if (img.enabled) {
+    img.enabled = 0;
+  } else {
+    img.enabled = 1;
+  }
+  img.draft = 0;
   saveDB(db);
   res.json({ ok: true, enabled: img.enabled });
 });
@@ -649,7 +672,7 @@ app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
   const img = db.images.find(i => i.id === order.image_id && i.seller_id === sellerId);
   order.status = 'confirmed';
   order.confirmed_at = new Date().toISOString();
-  if (img) img.enabled = 0;
+  if (img) { img.enabled = 0; img.draft = 0; }
   saveDB(db);
   const cat = db.categories.find(c => c.id === order.category_id);
   const parent = cat && cat.parent_id ? db.categories.find(c => c.id === cat.parent_id) : null;
@@ -752,7 +775,6 @@ app.post('/api/shop/:shopId/orders', (req, res) => {
   res.json({ ok: true, orderId: order.id });
 });
 
-// ---- 买家领取：必须填微信名，允许重复领取，记录领取次数 ----
 app.post('/api/shop/:shopId/download', async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -787,6 +809,7 @@ app.post('/api/shop/:shopId/download', async (req, res) => {
 
   img.claimed = 1;
   img.enabled = 0;
+  img.draft = 0;
   saveDB(db);
 
   const ext = path.extname(img.original_name) || '';
