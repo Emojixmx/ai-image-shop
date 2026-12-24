@@ -156,10 +156,11 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
     <h2 id="claimTitle">领取图片</h2>
     <div class="field"><label>图片编号</label><input id="claimNumberInput" type="number" min="1" placeholder="例如 15"></div>
     <div class="field"><label>下载密码</label><input id="claimPwdInput" type="text" placeholder="输入卖家给你的密码"></div>
+    <div class="field"><label>你的微信名（领取记录用，必填）</label><input id="claimWechatInput" type="text" placeholder="例如：小王"></div>
     <button class="btn" id="claimDownloadBtn">确认下载原图</button>
     <button class="btn ghost" id="claimCloseBtn">取消</button>
     <div class="msg" id="claimMsg"></div>
-    <div class="tip">下载成功后这张图会自动下架并标记已领取，不能重复下载。下载后如果相册没看到，请到手机“文件管理/下载”里找“图片-编号.jpg”。</div>
+    <div class="tip">下载后卖家的后台会记录领取次数和你的微信名。下载成功后这张图会自动从展示区下架。下载后如果相册没看到，请到手机“文件管理/下载”里找“图片-编号.jpg”。</div>
   </div>
 </div>
 
@@ -171,12 +172,7 @@ let claimTop = [], claimParentId = null, claimParentName = '', claimChildren = [
 let buyingImage = null, shotDataUrl = '', claimingSubId = null, viewingImage = null;
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function formatPrice(p) {
-  if (p === undefined || p === null || String(p).trim() === '') return '未定价';
-  const s = String(p).trim();
-  if (/[¥￥元]/.test(s)) return s;
-  return '¥' + s;
-}
+function formatPrice(p) { if (p === undefined || p === null || String(p).trim() === '') return '未定价'; const s = String(p).trim(); return /[¥￥元]/.test(s) ? s : '¥' + s; }
 function looseMatch(text, query) {
   const t = String(text || '').toLowerCase().replace(/\s+/g, '');
   const q = String(query || '').toLowerCase().replace(/\s+/g, '');
@@ -425,7 +421,9 @@ document.getElementById('claimSearch').addEventListener('input', () => { if (cla
 function openClaimModal(subId, subName) {
   claimingSubId = subId;
   document.getElementById('claimTitle').textContent = '领取图片 · ' + claimParentName + ' / ' + subName;
-  document.getElementById('claimNumberInput').value = ''; document.getElementById('claimPwdInput').value = '';
+  document.getElementById('claimNumberInput').value = '';
+  document.getElementById('claimPwdInput').value = '';
+  document.getElementById('claimWechatInput').value = '';
   document.getElementById('claimMsg').textContent = '';
   document.getElementById('claimModal').classList.add('show');
 }
@@ -433,13 +431,15 @@ document.getElementById('claimCloseBtn').onclick = () => document.getElementById
 document.getElementById('claimDownloadBtn').onclick = async () => {
   const number = document.getElementById('claimNumberInput').value.trim();
   const password = document.getElementById('claimPwdInput').value;
+  const buyerWechat = document.getElementById('claimWechatInput').value.trim();
   const msg = document.getElementById('claimMsg'); msg.className = 'msg';
   if (!number || !password) { msg.textContent = '请填写编号和密码'; msg.className = 'msg err'; return; }
+  if (!buyerWechat) { msg.textContent = '请填写你的微信名'; msg.className = 'msg err'; return; }
   msg.textContent = '正在验证并下载……';
   try {
     const r = await fetch(`/api/shop/${shopId}/download`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ categoryId: claimingSubId, number: Number(number), password })
+      body: JSON.stringify({ categoryId: claimingSubId, number: Number(number), password, buyerWechat })
     });
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || '验证失败'); }
     const blob = await r.blob();
@@ -451,7 +451,8 @@ document.getElementById('claimDownloadBtn').onclick = async () => {
     const a = document.createElement('a'); a.href = url; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    msg.textContent = '下载成功，该图已自动下架并标记领取'; msg.className = 'msg ok';
+    msg.textContent = '下载成功，已记录领取，微信名：' + buyerWechat;
+    msg.className = 'msg ok';
     loadShowTop();
   } catch (e) { msg.textContent = e.message || '编号或密码不对'; msg.className = 'msg err'; }
 };
