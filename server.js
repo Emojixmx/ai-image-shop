@@ -782,17 +782,17 @@ app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
     .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
     .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
 });
+
+// ---- 关键：预览接口只返回展示图，不回退原图，不缓存 ----
 app.get('/api/preview/:id', (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
   if (!img) return res.status(404).end();
-  if (img.preview_key) {
-    const p = path.join(PREVIEW_DIR, img.preview_key);
-    if (fs.existsSync(p)) { res.setHeader('Cache-Control', 'public, max-age=3600'); return res.sendFile(p); }
-  }
-  const rawPath = path.join(UPLOAD_DIR, img.file_key);
-  if (fs.existsSync(rawPath)) return res.sendFile(rawPath);
-  res.status(404).end();
+  if (!img.preview_key) return res.status(404).end();
+  const p = path.join(PREVIEW_DIR, img.preview_key);
+  if (!fs.existsSync(p)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(p);
 });
 
 app.post('/api/shop/:shopId/orders', (req, res) => {
