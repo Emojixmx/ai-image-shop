@@ -46,7 +46,7 @@ function normalizeDB(db) {
     if (c.parent_id === undefined) c.parent_id = null;
     if (c.seller_id === undefined) c.seller_id = db.admins[0] ? db.admins[0].id : 1;
     if (c.cover === undefined) c.cover = '';
-    if (!c.color) c.color = '#6366f1';
+    if (!c.color) c.color = '#8b7355';
   });
   db.images.forEach(i => {
     if (i.seller_id === undefined) i.seller_id = db.admins[0] ? db.admins[0].id : 1;
@@ -54,6 +54,7 @@ function normalizeDB(db) {
     if (i.enabled === undefined) i.enabled = 1;
     if (i.draft === undefined) i.draft = 0;
     if (i.claimed === undefined) i.claimed = 0;
+    if (i.sold === undefined) i.sold = 0;
     if (i.watermark_combo_id === undefined) i.watermark_combo_id = '';
     if (i.temp_watermark === undefined) i.temp_watermark = null;
     if (i.sort_order === undefined) i.sort_order = i.number || i.id || 0;
@@ -341,7 +342,7 @@ app.post('/api/admin/categories', requireAdmin, (req, res) => {
     seller_id: sellerId, parent_id: pid,
     name: String(name).trim(),
     description: description ? String(description).trim() : '',
-    color: color || '#6366f1', cover: safeCover,
+    color: color || '#8b7355', cover: safeCover,
     created_at: new Date().toISOString()
   };
   db.categories.push(cat);
@@ -418,7 +419,7 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), async 
       temp_watermark: null, price,
       original_name: file.originalname, mime_type: file.mimetype,
       password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
-      enabled: 0, draft: 1, claimed: 0, created_at: new Date().toISOString()
+      enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
     results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
@@ -468,7 +469,7 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
       watermark_combo_id: '', temp_watermark: null, price,
       original_name: claim.originalname, mime_type: claim.mimetype,
       password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
-      enabled: 0, draft: 1, claimed: 0, created_at: new Date().toISOString()
+      enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
     results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
@@ -536,10 +537,11 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
       const imgClaims = db.claims.filter(cl => cl.image_id === i.id && cl.seller_id === sellerId).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       return {
         id: i.id, number: i.number, original_name: i.original_name,
-        enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, has_preview: !!i.preview_key,
+        enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0, has_preview: !!i.preview_key,
         watermark_combo_id: i.watermark_combo_id || '', temp_watermark: i.temp_watermark || null,
         plain_password: i.plain_password || '', sort_order: i.sort_order, price: i.price || '',
         claim_count: imgClaims.length,
+        last_claim_wechat: imgClaims.length ? (imgClaims[0].buyer_wechat || '') : '',
         claims: imgClaims.map(cl => ({ wechat: cl.buyer_wechat, created_at: cl.created_at }))
       };
     }));
@@ -627,7 +629,7 @@ app.put('/api/admin/images/:id/toggle', requireAdmin, (req, res) => {
   res.json({ ok: true, enabled: img.enabled });
 });
 
-// ---- 订单：支持多商品合并订单 ----
+// ---- 订单 ----
 app.get('/api/admin/orders', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -672,6 +674,7 @@ app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
     if (!img) return;
     img.enabled = 0;
     img.draft = 0;
+    img.sold = 1;
     const cat = db.categories.find(c => c.id === img.category_id && c.seller_id === sellerId);
     const parent = cat && cat.parent_id ? db.categories.find(c => c.id === cat.parent_id && c.seller_id === sellerId) : null;
     deliveryItems.push({
@@ -716,7 +719,7 @@ app.get('/api/shop/:shopId/categories', (req, res) => {
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
   const topCats = db.categories.filter(c => c.seller_id === admin.id && !c.parent_id);
   res.json(topCats.map(c => ({
-    id: c.id, name: c.name, description: c.description || '', cover: c.cover || '', color: c.color || '#6366f1',
+    id: c.id, name: c.name, description: c.description || '', cover: c.cover || '', color: c.color || '#8b7355',
     subCount: db.categories.filter(x => x.parent_id === c.id && x.seller_id === admin.id).length
   })));
 });
@@ -729,8 +732,8 @@ app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
   if (!parent) return res.status(404).json({ error: '大分类不存在' });
   const children = db.categories.filter(c => c.parent_id === parentId && c.seller_id === admin.id);
   res.json(children.map(c => ({
-    id: c.id, name: c.name, description: c.description || '', color: c.color || '#6366f1',
-    imageCount: db.images.filter(i => i.category_id === c.id && i.seller_id === admin.id && i.enabled && !i.claimed).length
+    id: c.id, name: c.name, description: c.description || '', color: c.color || '#8b7355',
+    imageCount: db.images.filter(i => i.category_id === c.id && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold).length
   })));
 });
 app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
@@ -741,7 +744,7 @@ app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
   const cat = db.categories.find(c => c.id === catId && c.seller_id === admin.id);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
   res.json(db.images
-    .filter(i => i.category_id === catId && i.seller_id === admin.id && i.enabled && !i.claimed)
+    .filter(i => i.category_id === catId && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold)
     .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
     .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
 });
@@ -758,7 +761,7 @@ app.get('/api/preview/:id', (req, res) => {
   res.status(404).end();
 });
 
-// ---- 买家下单：支持单图和多图 items ----
+// ---- 买家下单：多图合并订单 ----
 app.post('/api/shop/:shopId/orders', (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -766,97 +769,62 @@ app.post('/api/shop/:shopId/orders', (req, res) => {
   const { imageId, buyerWechat, screenshotDataUrl } = req.body;
   const wechat = String(buyerWechat || '').trim();
   if (!wechat) return res.status(400).json({ error: '请填写付款微信名字' });
-
   let requestItems = [];
-  if (Array.isArray(req.body.items) && req.body.items.length) {
-    requestItems = req.body.items;
-  } else if (imageId) {
-    requestItems = [{ imageId }];
-  }
+  if (Array.isArray(req.body.items) && req.body.items.length) requestItems = req.body.items;
+  else if (imageId) requestItems = [{ imageId }];
   if (!requestItems.length) return res.status(400).json({ error: '请选择要购买的图片' });
-
   const seen = new Set();
   const orderItems = [];
   for (const reqItem of requestItems) {
     const id = Number(reqItem && (reqItem.imageId || reqItem.id) ? (reqItem.imageId || reqItem.id) : reqItem);
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    const img = db.images.find(i => i.id === id && i.seller_id === admin.id && i.enabled && !i.claimed);
-    if (!img) {
-      const anyImg = db.images.find(i => i.id === id && i.seller_id === admin.id);
-      return res.status(400).json({ error: `图片不存在或已下架${anyImg ? '：编号 ' + anyImg.number : ''}` });
-    }
-    orderItems.push({
-      image_id: img.id,
-      image_number: img.number,
-      category_id: img.category_id,
-      price: img.price || ''
-    });
+    const img = db.images.find(i => i.id === id && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold);
+    if (!img) return res.status(400).json({ error: '图片不存在或已下架' });
+    orderItems.push({ image_id: img.id, image_number: img.number, category_id: img.category_id, price: img.price || '' });
   }
   if (!orderItems.length) return res.status(400).json({ error: '没有可购买的图片' });
-
   let shotKey = '';
   try { shotKey = saveDataUrl(screenshotDataUrl, SCREENSHOT_DIR); } catch (e) { return res.status(400).json({ error: e.message }); }
   if (!shotKey) return res.status(400).json({ error: '请上传付款截图' });
-
   const maxId = db.orders.length ? Math.max(...db.orders.map(o => o.id)) : 0;
   const totalPrice = orderItems.reduce((sum, it) => sum + parsePriceNumber(it.price), 0);
   const first = orderItems[0];
-  const order = {
-    id: maxId + 1,
-    seller_id: admin.id,
-    buyer_wechat: wechat,
-    screenshot_key: shotKey,
-    status: 'pending',
-    created_at: new Date().toISOString(),
-    items: orderItems,
-    total_price: totalPrice,
-    // 兼容旧字段
-    parent_id: null,
-    category_id: first.category_id,
-    image_id: first.image_id,
-    image_number: first.image_number,
-    price: first.price || ''
-  };
-  db.orders.push(order);
+  db.orders.push({
+    id: maxId + 1, seller_id: admin.id, buyer_wechat: wechat, screenshot_key: shotKey,
+    status: 'pending', created_at: new Date().toISOString(),
+    items: orderItems, total_price: totalPrice,
+    parent_id: null, category_id: first.category_id, image_id: first.image_id, image_number: first.image_number, price: first.price || ''
+  });
   saveDB(db);
-  res.json({ ok: true, orderId: order.id, itemCount: orderItems.length });
+  res.json({ ok: true, orderId: maxId + 1, itemCount: orderItems.length });
 });
 
-// ---- 买家领取原图 ----
+// ---- 买家领取：必须微信名，可重复领取并记录次数 ----
 app.post('/api/shop/:shopId/download', async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-
   const { categoryId, number, password, buyerWechat } = req.body;
   const wechat = String(buyerWechat || '').trim();
   if (!wechat) return res.status(400).json({ error: '请填写你的微信名' });
-
   const cat = db.categories.find(c => c.id === Number(categoryId) && c.seller_id === admin.id);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
-
   const img = db.images.find(i => i.category_id === cat.id && i.number === Number(number) && i.seller_id === admin.id);
   if (!img) return res.status(404).json({ error: '编号不存在' });
-
   const ok = await bcrypt.compare(String(password || ''), img.password_hash);
   if (!ok) return res.status(401).json({ error: '密码错误' });
-
   const filePath = path.join(UPLOAD_DIR, img.file_key);
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: '文件不存在' });
 
   const maxClaimId = db.claims.length ? Math.max(...db.claims.map(c => c.id)) : 0;
   db.claims.push({
-    id: maxClaimId + 1,
-    seller_id: admin.id,
-    category_id: cat.id,
-    image_id: img.id,
-    image_number: img.number,
-    buyer_wechat: wechat,
+    id: maxClaimId + 1, seller_id: admin.id, category_id: cat.id,
+    image_id: img.id, image_number: img.number, buyer_wechat: wechat,
     created_at: new Date().toISOString()
   });
-
   img.claimed = 1;
+  img.sold = 1;
   img.enabled = 0;
   img.draft = 0;
   saveDB(db);
