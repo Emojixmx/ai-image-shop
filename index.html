@@ -213,6 +213,7 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
     <button class="btn" id="claimDownloadBtn">确认下载原图</button>
     <button class="btn ghost" id="claimCloseBtn">取消</button>
     <div class="msg" id="claimMsg"></div>
+    <div class="tip">同一张图可以重复领取；如果之前领过，系统会提示已领取次数，确认后继续下载。</div>
   </div>
 </div>
 
@@ -287,7 +288,54 @@ document.getElementById('claimBackBtn').onclick=()=>{if(claimParentId)loadClaimT
 document.getElementById('claimSearch').addEventListener('input',()=>{if(claimParentId)renderClaimChildren()});
 function openClaimModal(subId,subName){claimingSubId=subId;document.getElementById('claimTitle').textContent='领取图片 · '+claimParentName+' / '+subName;document.getElementById('claimNumberInput').value='';document.getElementById('claimPwdInput').value='';document.getElementById('claimWechatInput').value='';document.getElementById('claimMsg').textContent='';document.getElementById('claimModal').classList.add('show')}
 document.getElementById('claimCloseBtn').onclick=()=>document.getElementById('claimModal').classList.remove('show');
-document.getElementById('claimDownloadBtn').onclick=async()=>{const number=document.getElementById('claimNumberInput').value.trim();const password=document.getElementById('claimPwdInput').value;const buyerWechat=document.getElementById('claimWechatInput').value.trim();const msg=document.getElementById('claimMsg');msg.className='msg';if(!number||!password){msg.textContent='请填写编号和密码';msg.className='msg err';return}if(!buyerWechat){msg.textContent='请填写你的微信名';msg.className='msg err';return}msg.textContent='正在验证并下载……';try{const r=await fetch(`/api/shop/${shopId}/download`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({categoryId:claimingSubId,number:Number(number),password,buyerWechat})});if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||'验证失败')}const blob=await r.blob();const cd=r.headers.get('Content-Disposition')||'';let fname='图片-'+number;const m=cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i);if(m)fname=decodeURIComponent(m[1].replace(/"/g,''));const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);msg.textContent='下载成功，已记录领取，微信名：'+buyerWechat;msg.className='msg ok';loadShowTop()}catch(e){msg.textContent=e.message||'编号或密码不对';msg.className='msg err'}};
+
+async function doSingleDownload(confirmReclaim){
+  const number=document.getElementById('claimNumberInput').value.trim();
+  const password=document.getElementById('claimPwdInput').value;
+  const buyerWechat=document.getElementById('claimWechatInput').value.trim();
+  const msg=document.getElementById('claimMsg');
+  msg.className='msg';
+  if(!number||!password){msg.textContent='请填写编号和密码';msg.className='msg err';return}
+  if(!buyerWechat){msg.textContent='请填写你的微信名';msg.className='msg err';return}
+  msg.textContent='正在验证并下载……';
+  try{
+    const body={categoryId:claimingSubId,number:Number(number),password,buyerWechat};
+    if(confirmReclaim)body.confirmReclaim=true;
+    const r=await fetch(`/api/shop/${shopId}/download`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+
+    if(r.status===409){
+      const data=await r.json().catch(()=>({}));
+      if(data.needConfirm){
+        const ok=confirm(data.message||'该图片已领取过，确认再次领取？');
+        if(ok)return await doSingleDownload(true);
+        msg.textContent='已取消领取';msg.className='msg err';return;
+      }
+    }
+
+    if(!r.ok){
+      const e=await r.json().catch(()=>({}));
+      throw new Error(e.error||'验证失败');
+    }
+
+    const claimCount=r.headers.get('X-Claim-Count');
+    const blob=await r.blob();
+    const cd=r.headers.get('Content-Disposition')||'';
+    let fname='图片-'+number;
+    const m=cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i);
+    if(m)fname=decodeURIComponent(m[1].replace(/"/g,''));
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download=fname;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    msg.textContent='下载成功'+(claimCount?'（第 '+claimCount+' 次领取）':'')+'，已记录，微信名：'+buyerWechat;
+    msg.className='msg ok';
+    loadShowTop();
+  }catch(e){
+    msg.textContent=e.message||'编号或密码不对';
+    msg.className='msg err';
+  }
+}
+document.getElementById('claimDownloadBtn').onclick=()=>doSingleDownload(false);
 
 function parseDeliveryText(text){
   const lines=String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -330,12 +378,12 @@ function parseDeliveryText(text){
   return {shopId:shopIdInText,items};
 }
 
-document.getElementById('batchParseBtn').onclick=async()=>{
+async function doBatchDownload(confirmReclaim){
   const raw=document.getElementById('batchDeliveryText').value;
   const wechat=document.getElementById('batchWechatInput').value.trim();
   const msg=document.getElementById('batchMsg');
   const preview=document.getElementById('batchPreview');
-  msg.className='msg';msg.textContent='';preview.innerHTML='';
+  msg.className='msg';msg.textContent='';
   if(!raw.trim()){msg.textContent='请先粘贴卖家发给你的文案';msg.className='msg err';return}
   if(!wechat){msg.textContent='请填写你的微信名';msg.className='msg err';return}
   const parsed=parseDeliveryText(raw);
@@ -344,8 +392,25 @@ document.getElementById('batchParseBtn').onclick=async()=>{
   preview.innerHTML='<b>识别到 '+parsed.items.length+' 张：</b><br>'+parsed.items.map((it,i)=>(i+1)+'. '+(it.parentName?it.parentName+' / ':'')+(it.subName||'')+' 编号 '+it.number).join('<br>');
   msg.textContent='正在核对并打包下载……';msg.className='msg';
   try{
-    const r=await fetch('/api/shop/'+shopId+'/batch-download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:parsed.items,buyerWechat:wechat})});
-    if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||'领取失败')}
+    const body={items:parsed.items,buyerWechat:wechat};
+    if(confirmReclaim)body.confirmReclaim=true;
+    const r=await fetch('/api/shop/'+shopId+'/batch-download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+
+    if(r.status===409){
+      const data=await r.json().catch(()=>({}));
+      if(data.needConfirm){
+        const detail=Array.isArray(data.items)?data.items.map(it=>`编号 ${it.number} 已领取 ${it.count} 次`).join('\n'):(data.message||'');
+        const ok=confirm(detail+'\n确认继续领取？');
+        if(ok)return await doBatchDownload(true);
+        msg.textContent='已取消领取';msg.className='msg err';return;
+      }
+    }
+
+    if(!r.ok){
+      const e=await r.json().catch(()=>({}));
+      throw new Error(e.error||'领取失败');
+    }
+
     const blob=await r.blob();
     const cd=r.headers.get('Content-Disposition')||'';
     let fname='图片领取.zip';
@@ -358,7 +423,9 @@ document.getElementById('batchParseBtn').onclick=async()=>{
     msg.textContent='领取成功，已下载压缩包（'+parsed.items.length+' 张）。如未看到下载，请去手机“文件管理/下载”里找 zip。';msg.className='msg ok';
     loadShowTop();
   }catch(e){msg.textContent=e.message;msg.className='msg err'}
-};
+}
+
+document.getElementById('batchParseBtn').onclick=()=>doBatchDownload(false);
 document.getElementById('batchClearBtn').onclick=()=>{document.getElementById('batchDeliveryText').value='';document.getElementById('batchMsg').textContent='';document.getElementById('batchPreview').innerHTML=''};
 
 (async function init(){const saved=localStorage.getItem(SHOP_KEY);if(saved){document.getElementById('shopIdInput').value=saved;await enterShop(saved)}})();
