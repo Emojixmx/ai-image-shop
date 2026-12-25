@@ -45,6 +45,80 @@ try {
   console.error('[严重警告] 上传目录不可写:', UPLOAD_DIR, e.message);
 }
 
+// ===== 批量领取 ZIP 生成 =====
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function createZip(files) {
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBuf = Buffer.from(f.name, 'utf8');
+    const data = f.data;
+    const crc = crc32(data);
+    const size = data.length;
+
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(size, 18);
+    local.writeUInt32LE(size, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+
+    chunks.push(local, nameBuf, data);
+
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(0x0800, 8);
+    cd.writeUInt16LE(0, 10);
+    cd.writeUInt16LE(0, 12);
+    cd.writeUInt16LE(0, 14);
+    cd.writeUInt32LE(crc, 16);
+    cd.writeUInt32LE(size, 20);
+    cd.writeUInt32LE(size, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt16LE(0, 30);
+    cd.writeUInt16LE(0, 32);
+    cd.writeUInt16LE(0, 34);
+    cd.writeUInt16LE(0, 36);
+    cd.writeUInt32LE(0, 38);
+    cd.writeUInt32LE(offset, 42);
+
+    central.push(cd, nameBuf);
+    offset += local.length + nameBuf.length + data.length;
+  }
+
+  const centralStart = offset;
+  const centralBuf = Buffer.concat(central);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(centralStart, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...chunks, centralBuf, eocd]);
+}
+
 function genShopId(usedSet) {
   for (let i = 0; i < 200; i++) {
     const id = String(Math.floor(100000 + Math.random() * 900000));
@@ -158,7 +232,6 @@ function saveDB(db) {
   }
 }
 
-// 启动时自动清理不属于当前数据库的旧文件、失败上传缓存
 function cleanupOrphanFiles(db) {
   try {
     const validUploads = new Set(db.images.map(i => i.file_key).filter(Boolean));
@@ -1107,6 +1180,146 @@ app.post('/api/shop/:shopId/download', asyncHandler(async (req, res) => {
   saveDB(db);
   const ext = path.extname(img.original_name) || '';
   res.download(filePath, `图片-${number}${ext}`);
+}));
+
+// ===== 批量领取：文案解析后一次核对多张，打包 ZIP =====
+app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
+  const db = loadDB();
+  const admin = findAdminByShopId(db, req.params.shopId);
+  if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
+
+  const { items, buyerWechat } = req.body;
+  const wechat = String(buyerWechat || '').trim();
+  if (!wechat) return res.status(400).json({ error: '请填写你的微信名' });
+  if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: '没有可领取的编号' });
+
+  const seen = new Set();
+  const targets = [];
+  const errors = [];
+
+  for (const raw of items) {
+    const number = Number(raw.number);
+    const password = String(raw.password || '');
+    if (!number || !password) {
+      errors.push('有缺失编号或密码');
+      continue;
+    }
+
+    const key = (raw.parentName || '') + '|' + (raw.subName || '') + '|' + number + '|' + password;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    let cat = null;
+
+    if (raw.categoryId) {
+      cat = db.categories.find(c => c.id === Number(raw.categoryId) && c.seller_id === admin.id);
+    }
+
+    if (!cat && raw.parentName && raw.subName) {
+      const parent = db.categories.find(c =>
+        c.seller_id === admin.id && !c.parent_id && c.name === String(raw.parentName).trim()
+      );
+      if (parent) {
+        cat = db.categories.find(c =>
+          c.seller_id === admin.id && c.parent_id === parent.id && c.name === String(raw.subName).trim()
+        );
+      }
+    }
+
+    if (!cat && raw.subName) {
+      const matches = db.categories.filter(c =>
+        c.seller_id === admin.id && c.parent_id && c.name === String(raw.subName).trim()
+      );
+      if (matches.length === 1) cat = matches[0];
+    }
+
+    let img = null;
+    if (cat) {
+      img = db.images.find(i => i.category_id === cat.id && i.number === number && i.seller_id === admin.id);
+    }
+
+    if (!img) {
+      const candidates = db.images.filter(i => i.seller_id === admin.id && i.number === number);
+      for (const cand of candidates) {
+        const ok = await bcrypt.compare(password, cand.password_hash);
+        if (ok) {
+          img = cand;
+          cat = db.categories.find(c => c.id === img.category_id);
+          break;
+        }
+      }
+    }
+
+    if (!img) {
+      errors.push(`编号 ${number} 不存在`);
+      continue;
+    }
+
+    if (!img.enabled || img.claimed || img.sold) {
+      errors.push(`编号 ${number} 已下架或已领取`);
+      continue;
+    }
+
+    const ok = await bcrypt.compare(password, img.password_hash);
+    if (!ok) {
+      errors.push(`编号 ${number} 密码错误`);
+      continue;
+    }
+
+    targets.push({ img, cat });
+  }
+
+  if (errors.length) {
+    return res.status(400).json({ error: errors.join('；') });
+  }
+
+  const unique = [];
+  const seenIds = new Set();
+  for (const t of targets) {
+    if (!seenIds.has(t.img.id)) {
+      seenIds.add(t.img.id);
+      unique.push(t);
+    }
+  }
+
+  const files = [];
+  for (const t of unique) {
+    const filePath = path.join(UPLOAD_DIR, t.img.file_key);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: `编号 ${t.img.number} 文件不存在` });
+    }
+    const ext = path.extname(t.img.original_name) || '';
+    files.push({
+      name: `图片-${t.img.number}${ext}`,
+      data: fs.readFileSync(filePath)
+    });
+  }
+
+  const zipBuf = createZip(files);
+
+  let maxClaimId = db.claims.length ? Math.max(...db.claims.map(c => c.id)) : 0;
+  for (const t of unique) {
+    maxClaimId++;
+    db.claims.push({
+      id: maxClaimId,
+      seller_id: admin.id,
+      category_id: t.img.category_id,
+      image_id: t.img.id,
+      image_number: t.img.number,
+      buyer_wechat: wechat,
+      created_at: new Date().toISOString()
+    });
+    t.img.claimed = 1;
+    t.img.sold = 1;
+    t.img.enabled = 0;
+    t.img.draft = 0;
+  }
+
+  saveDB(db);
+
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="images-${Date.now()}.zip"`);
+  res.send(zipBuf);
 }));
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
