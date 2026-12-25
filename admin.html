@@ -126,9 +126,15 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
 .view-switch{display:flex;gap:6px;margin:8px 0 6px}
 .view-switch button{flex:1;padding:8px 10px;border:1px solid var(--cream-line);border-radius:10px;background:#fff;font-size:13px;font-weight:600;color:#555;cursor:pointer}
 .view-switch button.active{background:var(--dark);color:#fff;border-color:var(--dark)}
-.batch-list-item{display:flex;align-items:center;gap:6px;padding:5px 6px;border-bottom:1px solid var(--cream-line);font-size:11px;cursor:pointer}
-.batch-list-item:hover{background:#f7f3ec}
-.batch-list-item input{width:14px;height:14px;flex:none}
+.batch-nav{font-size:12px;color:#555;margin-bottom:6px}
+.batch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.batch-choice{border:1px solid var(--cream-line);border-radius:10px;padding:8px;background:#fff;cursor:pointer;text-align:center;font-size:12px}
+.batch-choice:hover{border-color:#b8aea0;background:#fbf8f2}
+.batch-selected-row{display:flex;align-items:center;gap:6px;padding:5px 4px;border-bottom:1px solid var(--cream-line);font-size:11px}
+.batch-selected-row:last-child{border-bottom:none}
+.batch-number-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.batch-number-btn{border:1px solid var(--cream-line);border-radius:6px;padding:3px 6px;font-size:11px;background:#fff;cursor:pointer}
+.batch-number-btn.claimed{color:#a94a3d;text-decoration:line-through;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -172,6 +178,16 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
     </div>
 
     <div id="viewCats" style="display:none">
+      <div class="panel">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h2 style="margin:0">跨分类批量领取码</h2>
+            <div class="msg" style="margin-top:4px;color:#777">选大分类 → 选小分类 → 输入编号选取，可返回继续选其他分类，最后生成合并文案。</div>
+          </div>
+          <button class="btn" id="batchCodeBtnTop">批量领取码</button>
+        </div>
+      </div>
+
       <div class="panel">
         <h2>① 新建大分类（如：垫图、漫截）</h2>
         <div class="row"><input id="parentName" placeholder="大分类名，例如：垫图"><input id="parentDesc" placeholder="描述（可选）"><button class="btn" id="createParentBtn">新建大分类</button></div>
@@ -267,7 +283,6 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
           <select id="batchComboSelect"></select>
           <button class="btn small" id="applyBatchWmBtn">应用水印到全部</button>
           <button class="btn small" id="applyPreviewWmBtn">展示图叠水印</button>
-          <button class="btn gray small" id="batchCodeBtn">批量领取码</button>
           <button class="btn gray small" id="reverseOrderBtn">一键倒序</button>
           <button class="btn green small" id="publishDraftsBtn">上架待上架</button>
         </div>
@@ -412,21 +427,22 @@ th{color:var(--muted);font-weight:500;font-size:11px;white-space:nowrap}
 </div>
 
 <div class="modal" id="batchCodeModal">
-  <div class="modal-box">
-    <h2 style="margin-bottom:8px">批量生成领取码（支持跨分类）</h2>
-    <div class="row" style="margin-bottom:6px">
-      <input id="batchCodeSearchInput" placeholder="搜索大分类 / 小分类 / 编号 / 文件名 / 密码..." style="flex:1">
-      <button class="btn gray small" id="reloadBatchCodeListBtn">刷新列表</button>
+  <div class="modal-box" style="max-width:640px">
+    <h2 style="margin-bottom:6px">跨分类批量生成领取码</h2>
+    <div id="batchNav" class="batch-nav"></div>
+    <div id="batchContent" style="min-height:110px;border:1px solid var(--cream-line);border-radius:10px;padding:8px;background:#fff"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn gray small" id="batchBackBtn" style="display:none">← 返回上一级</button>
+      <button class="btn gray small" id="batchResetBtn">回到大分类</button>
     </div>
-    <div id="batchCodeList" style="max-height:240px;overflow:auto;border:1px solid var(--cream-line);border-radius:10px;padding:4px;background:#fff;margin-bottom:6px"></div>
-    <div class="row" style="margin-bottom:6px">
-      <button class="btn gray small" id="batchCodeSelectAllBtn">全选当前筛选</button>
-      <button class="btn gray small" id="batchCodeClearSelectBtn">清空选择</button>
-      <button class="btn" id="generateBatchCodeBtn">生成选中领取文案</button>
+    <div class="sub-title" style="margin-top:10px">已选图片（<span id="batchSelectedCount">0</span>）</div>
+    <div id="batchSelectedList" style="max-height:150px;overflow:auto;border:1px solid var(--cream-line);border-radius:10px;padding:4px;background:#fff"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="batchGenerateBtn">生成领取文案</button>
+      <button class="btn gray" id="closeBatchCodeBtn">关闭</button>
     </div>
-    <div class="msg" id="batchCodeSelectMsg" style="margin:0 0 4px;color:#555"></div>
-    <div class="field"><label>领取文案（复制发买家，买家粘贴到领取区即可批量领取）</label><textarea id="batchCodeResult" rows="10"></textarea></div>
-    <div class="row"><button class="btn" id="copyBatchCodeBtn">复制文案</button><button class="btn gray" id="closeBatchCodeBtn">关闭</button></div>
+    <div class="field" style="margin-top:8px"><label>领取文案</label><textarea id="batchCodeResult" rows="10"></textarea></div>
+    <div class="row"><button class="btn" id="copyBatchCodeBtn">复制文案</button></div>
     <div class="msg" id="batchCodeMsg"></div>
   </div>
 </div>
@@ -444,9 +460,12 @@ const wmImgCache={};
 let imgSortable=null,currentRawImgForEdit=null,tempWmItems=[],tempWmSelectedIdx=0,tempWmDrag=null;
 let pairPreviewUrls=[],selectedImgIds=new Set(),imgFilter='all',uploadMode='same',activeImgView='claim';
 
-// 跨分类批量领取码
-let allImagesForBatch=[];
-let batchCodeSelectedIds=new Set();
+// 批量领取码层级选择状态
+let batchCats=[];
+let batchParent=null;
+let batchSub=null;
+let batchSubImages=[];
+let batchSelected=[];
 
 const BLEND_MODES=[{value:'source-over',label:'正常'},{value:'multiply',label:'正片叠底'},{value:'screen',label:'滤色'},{value:'overlay',label:'叠加'},{value:'darken',label:'变暗'},{value:'lighten',label:'变亮'},{value:'soft-light',label:'柔光'},{value:'hard-light',label:'强光'},{value:'color-dodge',label:'颜色减淡'},{value:'color-burn',label:'颜色加深'},{value:'difference',label:'差值'},{value:'luminosity',label:'明度'}];
 
@@ -590,43 +609,9 @@ $('applyBatchPriceBtn').onclick=async()=>{if(!currentTargetId)return;const price
 
 function adjustPriceLocal(orig,delta){if(!orig||typeof orig!=='string')return orig||'';const s=orig.trim();if(!s)return orig;let prefix='',suffix='',numStr=s;if(/^[¥￥]/.test(s)){prefix=s[0];numStr=s.slice(1)}else if(/元$/.test(s)){suffix='元';numStr=s.slice(0,-1)}const cleaned=numStr.replace(/[^\d.]/g,'');const n=parseFloat(cleaned);if(isNaN(n))return orig;let newN=n+Number(delta);if(isNaN(newN))return orig;if(newN<0)newN=0;newN=Math.round(newN*100)/100;let str=String(newN);if(str.includes('.'))str=str.replace(/\.?0+$/,'');return prefix+str+suffix}
 
-$('applySelectedPriceBtn').onclick=async()=>{
-  if(!selectedImgIds.size){$('batchWmMsg').textContent='请先勾选要改价的图片';$('batchWmMsg').className='msg err';return}
-  const price=$('batchPriceInput').value.trim();
-  if(!confirm(`确定把选中的 ${selectedImgIds.size} 张图片价格设为：${price||'未定价'}？`))return;
-  $('batchWmMsg').textContent='正在给选中图片定价……';$('batchWmMsg').className='msg';
-  try{
-    let done=0;
-    for(const id of Array.from(selectedImgIds)){
-      await api('/api/admin/images/'+id+'/price',{method:'PUT',body:JSON.stringify({price})});
-      done++;
-      $('batchWmMsg').textContent=`正在给选中图片定价 ${done}/${selectedImgIds.size}……`;
-    }
-    $('batchWmMsg').textContent=`已给选中的 ${done} 张图片定价：${price||'未定价'}`;
-    $('batchWmMsg').className='msg ok';
-    await loadImages();
-  }catch(e){$('batchWmMsg').textContent=e.message;$('batchWmMsg').className='msg err'}
-};
+$('applySelectedPriceBtn').onclick=async()=>{if(!selectedImgIds.size){$('batchWmMsg').textContent='请先勾选要改价的图片';$('batchWmMsg').className='msg err';return}const price=$('batchPriceInput').value.trim();if(!confirm(`确定把选中的 ${selectedImgIds.size} 张图片价格设为：${price||'未定价'}？`))return;$('batchWmMsg').textContent='正在给选中图片定价……';$('batchWmMsg').className='msg';try{let done=0;for(const id of Array.from(selectedImgIds)){await api('/api/admin/images/'+id+'/price',{method:'PUT',body:JSON.stringify({price})});done++;$('batchWmMsg').textContent=`正在给选中图片定价 ${done}/${selectedImgIds.size}……`}$('batchWmMsg').textContent=`已给选中的 ${done} 张图片定价：${price||'未定价'}`;$('batchWmMsg').className='msg ok';await loadImages()}catch(e){$('batchWmMsg').textContent=e.message;$('batchWmMsg').className='msg err'}};
 
-async function adjustSelectedPrices(delta){
-  if(!selectedImgIds.size){$('batchWmMsg').textContent='请先勾选要调价的图片';$('batchWmMsg').className='msg err';return}
-  if(!confirm(`确定把选中的 ${selectedImgIds.size} 张图片中有价格的统一${delta>0?'加':'减'} ${Math.abs(delta)}？`))return;
-  $('batchWmMsg').textContent='正在调整选中图片价格……';$('batchWmMsg').className='msg';
-  try{
-    let done=0;
-    for(const id of Array.from(selectedImgIds)){
-      const item=currentImages.find(x=>x.id===id);
-      if(!item||!item.price)continue;
-      const newPrice=adjustPriceLocal(item.price,delta);
-      if(!newPrice||newPrice===item.price)continue;
-      await api('/api/admin/images/'+id+'/price',{method:'PUT',body:JSON.stringify({price:newPrice})});
-      done++;
-    }
-    $('batchWmMsg').textContent=`已调整选中的 ${done} 张图片价格`;
-    $('batchWmMsg').className='msg ok';
-    await loadImages();
-  }catch(e){$('batchWmMsg').textContent=e.message;$('batchWmMsg').className='msg err'}
-}
+async function adjustSelectedPrices(delta){if(!selectedImgIds.size){$('batchWmMsg').textContent='请先勾选要调价的图片';$('batchWmMsg').className='msg err';return}if(!confirm(`确定把选中的 ${selectedImgIds.size} 张图片中有价格的统一${delta>0?'加':'减'} ${Math.abs(delta)}？`))return;$('batchWmMsg').textContent='正在调整选中图片价格……';$('batchWmMsg').className='msg';try{let done=0;for(const id of Array.from(selectedImgIds)){const item=currentImages.find(x=>x.id===id);if(!item||!item.price)continue;const newPrice=adjustPriceLocal(item.price,delta);if(!newPrice||newPrice===item.price)continue;await api('/api/admin/images/'+id+'/price',{method:'PUT',body:JSON.stringify({price:newPrice})});done++}$('batchWmMsg').textContent=`已调整选中的 ${done} 张图片价格`;$('batchWmMsg').className='msg ok';await loadImages()}catch(e){$('batchWmMsg').textContent=e.message;$('batchWmMsg').className='msg err'}}
 $('selectedPricePlusBtn').onclick=()=>adjustSelectedPrices(2);
 $('selectedPriceMinusBtn').onclick=()=>adjustSelectedPrices(-2);
 
@@ -658,94 +643,180 @@ $('applyBatchWmBtn').onclick=async()=>{if(!currentImages.length){$('batchWmMsg')
 
 $('applyPreviewWmBtn').onclick=async()=>{if(!currentImages.length){$('batchWmMsg').textContent='当前分类没有图片';$('batchWmMsg').className='msg err';return}const comboId=$('batchComboSelect').value||'';if(!comboId){$('batchWmMsg').textContent='请先在上方水印组合下拉框选择一个组合';$('batchWmMsg').className='msg err';return}if(!confirm('确定给当前分类所有图片的“现有展示图”再叠一层水印？\n不会动领取原图；多次点击会叠加多层。'))return;$('batchWmMsg').textContent='开始给展示图叠水印……';$('batchWmMsg').className='msg';try{let done=0;for(const item of currentImages){if(!item.has_preview)continue;await overlayWatermarkOnExistingPreview(item.id,comboId);done++;$('batchWmMsg').textContent=`正在给展示图叠水印 ${done} / ${currentImages.length}……`}$('batchWmMsg').textContent=`已给 ${done} 张展示图叠上水印`;$('batchWmMsg').className='msg ok';loadImages()}catch(e){$('batchWmMsg').textContent=e.message;$('batchWmMsg').className='msg err'}};
 
-// ===== 跨分类批量领取码 =====
-function batchCodeFilteredList(){
-  const kw=($('batchCodeSearchInput').value||'').trim().toLowerCase();
-  return allImagesForBatch.filter(i=>{
-    if(!kw)return true;
-    const hay=[i.parentName,i.subName,'#'+i.number,String(i.number),i.original_name,i.plain_password].join(' ').toLowerCase();
-    return hay.includes(kw);
-  });
+// ===== 跨分类批量领取码：层级选择 =====
+async function refreshBatchCats(){
+  batchCats=await api('/api/admin/categories');
 }
 
-function renderBatchCodeList(){
-  const list=batchCodeFilteredList();
-  const box=$('batchCodeList');
-  if(!allImagesForBatch.length){box.innerHTML='<div style="color:#888;font-size:12px;padding:8px">还没有图片</div>';return}
-  if(!list.length){box.innerHTML='<div style="color:#888;font-size:12px;padding:8px">没有匹配的图片</div>';return}
-  box.innerHTML=list.map(i=>{
-    const checked=batchCodeSelectedIds.has(i.id)?'checked':'';
-    let st='';
-    if(i.claimed)st='已领取';
-    else if(i.sold)st='已售';
-    else if(i.draft)st='待上架';
-    else if(i.enabled)st='在售';
-    else st='下架';
-    const cat=(i.parentName||'')+' / '+(i.subName||'');
-    return `<label class="batch-list-item"><input type="checkbox" data-batch-img="${i.id}" ${checked}><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>#${i.number}</b> ${escapeHtml(cat)} · ${escapeHtml(i.original_name)}</span><span style="color:#777;flex:none">${st} · 密:${escapeHtml(i.plain_password||'')}</span></label>`;
+function renderBatchNav(){
+  const parts=[];
+  parts.push(batchParent?('大分类：'+escapeHtml(batchParent.name)):'大分类：未选择');
+  if(batchSub)parts.push('小分类：'+escapeHtml(batchSub.name));
+  $('batchNav').innerHTML=parts.join(' ｜ ');
+}
+
+function renderBatchStep(){
+  const content=$('batchContent');
+  renderBatchNav();
+  $('batchBackBtn').style.display=(batchSub||batchParent)?'inline-block':'none';
+
+  if(batchSub){
+    content.innerHTML=`
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">${escapeHtml(batchParent.name)} / ${escapeHtml(batchSub.name)}</div>
+      <div class="row" style="margin-bottom:6px">
+        <input id="batchNumberInput" placeholder="输入编号，多个用空格或逗号分隔" style="flex:1">
+        <button class="btn" id="batchAddNumberBtn">选取</button>
+      </div>
+      <div class="msg" id="batchAddMsg"></div>
+      <div class="sub-title" style="margin:8px 0 4px">本小分类编号（点击可填入）</div>
+      <div class="batch-number-list" id="batchNumberList"></div>
+    `;
+    renderBatchNumberList();
+    $('batchAddNumberBtn').onclick=()=>addBatchNumbersFromInput();
+    $('batchNumberInput').addEventListener('keydown',e=>{
+      if(e.key==='Enter'){e.preventDefault();addBatchNumbersFromInput()}
+    });
+  } else if(batchParent){
+    const subs=batchCats.filter(c=>c.parent_id===batchParent.id);
+    content.innerHTML=`
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">${escapeHtml(batchParent.name)} 下的小分类</div>
+      <div class="batch-grid">
+        ${subs.map(c=>`<div class="batch-choice" data-batch-sub="${c.id}">${escapeHtml(c.name)}</div>`).join('')||'<div style="color:#888;font-size:12px">这个大分类下还没有小分类</div>'}
+      </div>
+    `;
+    content.querySelectorAll('[data-batch-sub]').forEach(el=>{
+      el.onclick=()=>{
+        const sub=batchCats.find(c=>c.id===Number(el.dataset.batchSub));
+        if(sub)openBatchSub(sub);
+      };
+    });
+  } else {
+    const parents=batchCats.filter(c=>!c.parent_id);
+    content.innerHTML=`
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">选择大分类</div>
+      <div class="batch-grid">
+        ${parents.map(c=>`<div class="batch-choice" data-batch-parent="${c.id}">${escapeHtml(c.name)}</div>`).join('')||'<div style="color:#888;font-size:12px">还没有大分类</div>'}
+      </div>
+    `;
+    content.querySelectorAll('[data-batch-parent]').forEach(el=>{
+      el.onclick=()=>{
+        const parent=batchCats.find(c=>c.id===Number(el.dataset.batchParent));
+        if(parent){batchParent=parent;batchSub=null;batchSubImages=[];renderBatchStep()}
+      };
+    });
+  }
+}
+
+function renderBatchNumberList(){
+  const box=$('batchNumberList');
+  if(!box)return;
+  if(!batchSubImages.length){box.innerHTML='<div style="color:#888;font-size:12px">这个小分类还没有图片</div>';return}
+  box.innerHTML=batchSubImages.map(img=>{
+    const already=batchSelected.some(x=>x.imageId===img.id);
+    const cls=already?'batch-number-btn claimed':(img.claimed?'batch-number-btn claimed':'batch-number-btn');
+    return `<button type="button" class="${cls}" data-batch-number="${img.number}" ${img.claimed?'disabled':''}>#${img.number}${img.claimed?' 已领':''}</button>`;
   }).join('');
-  box.querySelectorAll('[data-batch-img]').forEach(cb=>{
-    cb.onchange=()=>{
-      const id=Number(cb.dataset.batchImg);
-      if(cb.checked)batchCodeSelectedIds.add(id);else batchCodeSelectedIds.delete(id);
-      $('batchCodeSelectMsg').textContent='已选 '+batchCodeSelectedIds.size+' 张';
+  box.querySelectorAll('[data-batch-number]').forEach(btn=>{
+    btn.onclick=()=>{
+      const input=$('batchNumberInput');
+      if(!input)return;
+      const num=btn.dataset.batchNumber;
+      input.value=(input.value.trim()?input.value.trim()+' ':'')+num;
     };
   });
-  $('batchCodeSelectMsg').textContent='当前筛选 '+list.length+' 张 · 已选 '+batchCodeSelectedIds.size+' 张';
 }
 
-async function loadAllImagesForBatch(){
-  allImagesForBatch=await api('/api/admin/all-images');
-  renderBatchCodeList();
-}
-
-$('batchCodeSearchInput').addEventListener('input',renderBatchCodeList);
-$('reloadBatchCodeListBtn').onclick=async()=>{try{await loadAllImagesForBatch()}catch(e){$('batchCodeMsg').textContent=e.message;$('batchCodeMsg').className='msg err'}};
-$('batchCodeSelectAllBtn').onclick=()=>{const list=batchCodeFilteredList();list.forEach(i=>batchCodeSelectedIds.add(i.id));renderBatchCodeList();};
-$('batchCodeClearSelectBtn').onclick=()=>{batchCodeSelectedIds.clear();renderBatchCodeList();};
-
-$('batchCodeBtn').onclick=async()=>{
-  $('batchCodeResult').value='';
-  $('batchCodeMsg').textContent='';
-  $('batchCodeSelectMsg').textContent='';
-  $('batchCodeSearchInput').value='';
-  batchCodeSelectedIds=new Set();
-  if(currentImages&&currentImages.length){
-    currentImages.forEach(i=>batchCodeSelectedIds.add(i.id));
-  }
-  $('batchCodeModal').classList.add('show');
-  $('batchCodeMsg').textContent='正在加载全部分类图片……';
+async function openBatchSub(sub){
+  batchSub=sub;
+  batchSubImages=[];
+  renderBatchStep();
+  $('batchContent').innerHTML='<div style="color:#888;font-size:12px">正在加载该小分类图片……</div>';
   try{
-    await loadAllImagesForBatch();
-    $('batchCodeMsg').textContent='可以跨分类搜索并勾选图片，然后点“生成选中领取文案”。';
-    $('batchCodeMsg').className='msg';
+    batchSubImages=await api('/api/admin/categories/'+sub.id+'/images');
+    renderBatchStep();
   }catch(e){
-    $('batchCodeMsg').textContent=e.message;
-    $('batchCodeMsg').className='msg err';
+    $('batchContent').innerHTML=`<div style="color:#b44a3c;font-size:12px">${escapeHtml(e.message)}</div>`;
   }
+}
+
+function addBatchNumbersFromInput(){
+  const input=$('batchNumberInput');
+  const msg=$('batchAddMsg');
+  if(!input)return;
+  const raw=input.value.trim();
+  if(!raw){msg.textContent='请输入编号';msg.className='msg err';return}
+  const nums=raw.split(/[\s,，、;；]+/).map(s=>s.trim()).filter(Boolean).map(Number).filter(n=>!isNaN(n));
+  if(!nums.length){msg.textContent='没有识别到有效编号';msg.className='msg err';return}
+  const added=[];
+  const skipped=[];
+  for(const n of nums){
+    const img=batchSubImages.find(i=>i.number===n);
+    if(!img){skipped.push('编号 '+n+' 不存在');continue}
+    if(img.claimed){skipped.push('编号 '+n+' 已领取');continue}
+    if(batchSelected.some(x=>x.imageId===img.id)){skipped.push('编号 '+n+' 已添加');continue}
+    batchSelected.push({
+      imageId:img.id,
+      number:img.number,
+      password:img.plain_password||'',
+      parentName:batchParent.name,
+      subName:batchSub.name
+    });
+    added.push(n);
+  }
+  input.value='';
+  if(added.length)renderBatchSelected();
+  const okText=added.length?('已添加编号：'+added.join('、')+'。'):'';
+  const errText=skipped.length?('未添加：'+skipped.join('；')):'';
+  msg.textContent=okText+(okText&&errText?' ':'')+errText;
+  msg.className=errText?'msg err':'msg ok';
+}
+
+function renderBatchSelected(){
+  const box=$('batchSelectedList');
+  $('batchSelectedCount').textContent=batchSelected.length;
+  if(!batchSelected.length){box.innerHTML='<div style="color:#888;font-size:12px;padding:6px">还没有选图片</div>';return}
+  box.innerHTML=batchSelected.map((it,idx)=>`
+    <div class="batch-selected-row">
+      <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>#${it.number}</b> ${escapeHtml(it.parentName)} / ${escapeHtml(it.subName)} · 密:${escapeHtml(it.password)}</span>
+      <button class="btn gray small" data-batch-remove="${idx}">移除</button>
+    </div>
+  `).join('');
+  box.querySelectorAll('[data-batch-remove]').forEach(btn=>{
+    btn.onclick=()=>{
+      batchSelected.splice(Number(btn.dataset.batchRemove),1);
+      renderBatchSelected();
+    };
+  });
+}
+
+$('batchBackBtn').onclick=()=>{
+  if(batchSub){batchSub=null;batchSubImages=[];renderBatchStep()}
+  else if(batchParent){batchParent=null;renderBatchStep()}
 };
 
-$('closeBatchCodeBtn').onclick=()=>$('batchCodeModal').classList.remove('show');
+$('batchResetBtn').onclick=()=>{
+  batchParent=null;
+  batchSub=null;
+  batchSubImages=[];
+  renderBatchStep();
+};
 
-$('generateBatchCodeBtn').onclick=()=>{
+$('batchGenerateBtn').onclick=()=>{
   const msg=$('batchCodeMsg');
   msg.className='msg';msg.textContent='';
-  const selected=allImagesForBatch.filter(i=>batchCodeSelectedIds.has(i.id));
-  if(!selected.length){msg.textContent='请先勾选要生成领取码的图片';msg.className='msg err';return}
-
+  if(!batchSelected.length){msg.textContent='请先选取图片';msg.className='msg err';return}
   const lines=[];
   lines.push('店铺ID：'+(me.shop_id||''));
   lines.push('网站：'+location.origin);
-  lines.push(`共 ${selected.length} 张：`);
-  selected.forEach((it,idx)=>{
+  lines.push(`共 ${batchSelected.length} 张：`);
+  batchSelected.forEach((it,idx)=>{
     lines.push(`${idx+1}. 分类：${it.parentName||''} / ${it.subName||''}`);
     lines.push(`编号：${it.number}`);
-    lines.push(`密码：${it.plain_password||''}`);
+    lines.push(`密码：${it.password||''}`);
   });
   lines.push('打开网站，输入店铺ID，点进对应分类，切到“领取图片”，输入编号和密码下载原图。');
-
   $('batchCodeResult').value=lines.join('\n');
-  msg.textContent=`已生成 ${selected.length} 张的领取文案，可点“复制文案”发买家。`;
+  msg.textContent=`已生成 ${batchSelected.length} 张的领取文案，可点“复制文案”发买家。`;
   msg.className='msg ok';
 };
 
@@ -754,6 +825,26 @@ $('copyBatchCodeBtn').onclick=e=>{
   if(!v){$('batchCodeMsg').textContent='还没有生成内容';$('batchCodeMsg').className='msg err';return}
   copyText(v,e.target);
 };
+
+$('batchCodeBtnTop').onclick=async()=>{
+  batchParent=null;
+  batchSub=null;
+  batchSubImages=[];
+  batchSelected=[];
+  $('batchCodeResult').value='';
+  $('batchCodeMsg').textContent='';
+  $('batchCodeModal').classList.add('show');
+  $('batchContent').innerHTML='<div style="color:#888;font-size:12px">正在加载分类……</div>';
+  try{
+    await refreshBatchCats();
+    renderBatchStep();
+    renderBatchSelected();
+  }catch(e){
+    $('batchContent').innerHTML=`<div style="color:#b44a3c;font-size:12px">${escapeHtml(e.message)}</div>`;
+  }
+};
+
+$('closeBatchCodeBtn').onclick=()=>$('batchCodeModal').classList.remove('show');
 
 function buildDeliveryTextFromItems(items,shopId){
   const lines=[];
