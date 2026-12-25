@@ -873,6 +873,34 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
     }));
 });
 
+// ---- 全部图片：用于卖家跨分类批量生成领取码 ----
+app.get('/api/admin/all-images', requireAdmin, (req, res) => {
+  const db = loadDB();
+  const sellerId = req.session.adminId;
+  const cats = db.categories.filter(c => c.seller_id === sellerId);
+  const catMap = new Map(cats.map(c => [c.id, c]));
+
+  const imgs = db.images.filter(i => i.seller_id === sellerId).sort((a, b) => {
+    const ca = catMap.get(a.category_id), cb = catMap.get(b.category_id);
+    const pa = ca && ca.parent_id ? catMap.get(ca.parent_id) : null;
+    const pb = cb && cb.parent_id ? catMap.get(cb.parent_id) : null;
+    const sa = (pa ? pa.name : '') + '|' + (ca ? ca.name : '') + '|' + String(a.number).padStart(6, '0');
+    const sb = (pb ? pb.name : '') + '|' + (cb ? cb.name : '') + '|' + String(b.number).padStart(6, '0');
+    return sa.localeCompare(sb, 'zh-CN', { numeric: true });
+  });
+
+  res.json(imgs.map(i => {
+    const cat = catMap.get(i.category_id);
+    const parent = cat && cat.parent_id ? catMap.get(cat.parent_id) : null;
+    return {
+      id: i.id, number: i.number, original_name: i.original_name,
+      parentName: parent ? parent.name : '', subName: cat ? cat.name : '',
+      enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0,
+      plain_password: i.plain_password || '', price: i.price || ''
+    };
+  }));
+});
+
 // ---- 单图价格/原图/预览/密码/删除/上下架 ----
 app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
   const db = loadDB();
@@ -1163,6 +1191,7 @@ app.post('/api/shop/:shopId/download', asyncHandler(async (req, res) => {
   if (!cat) return res.status(404).json({ error: '分类不存在' });
   const img = db.images.find(i => i.category_id === cat.id && i.number === Number(number) && i.seller_id === admin.id);
   if (!img) return res.status(404).json({ error: '编号不存在' });
+  if (img.claimed) return res.status(400).json({ error: '该图片已被领取，无法重复下载' });
   const ok = await bcrypt.compare(String(password || ''), img.password_hash);
   if (!ok) return res.status(401).json({ error: '密码错误' });
   const filePath = path.join(UPLOAD_DIR, img.file_key);
@@ -1182,7 +1211,7 @@ app.post('/api/shop/:shopId/download', asyncHandler(async (req, res) => {
   res.download(filePath, `图片-${number}${ext}`);
 }));
 
-// ===== 批量领取：文案解析后一次核对多张，打包 ZIP =====
+// ===== 批量领取：支持跨大分类/小分类，ZIP 打包 =====
 app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -1205,7 +1234,10 @@ app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
       continue;
     }
 
-    const key = (raw.parentName || '') + '|' + (raw.subName || '') + '|' + number + '|' + password;
+    const parentName = raw.parentName ? String(raw.parentName).trim() : '';
+    const subName = raw.subName ? String(raw.subName).trim() : '';
+
+    const key = parentName + '|' + subName + '|' + number + '|' + password;
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -1215,20 +1247,20 @@ app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
       cat = db.categories.find(c => c.id === Number(raw.categoryId) && c.seller_id === admin.id);
     }
 
-    if (!cat && raw.parentName && raw.subName) {
+    if (!cat && parentName && subName) {
       const parent = db.categories.find(c =>
-        c.seller_id === admin.id && !c.parent_id && c.name === String(raw.parentName).trim()
+        c.seller_id === admin.id && !c.parent_id && c.name === parentName
       );
       if (parent) {
         cat = db.categories.find(c =>
-          c.seller_id === admin.id && c.parent_id === parent.id && c.name === String(raw.subName).trim()
+          c.seller_id === admin.id && c.parent_id === parent.id && c.name === subName
         );
       }
     }
 
-    if (!cat && raw.subName) {
+    if (!cat && subName) {
       const matches = db.categories.filter(c =>
-        c.seller_id === admin.id && c.parent_id && c.name === String(raw.subName).trim()
+        c.seller_id === admin.id && c.parent_id && c.name === subName
       );
       if (matches.length === 1) cat = matches[0];
     }
@@ -1255,8 +1287,8 @@ app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
       continue;
     }
 
-    if (!img.enabled || img.claimed || img.sold) {
-      errors.push(`编号 ${number} 已下架或已领取`);
+    if (img.claimed) {
+      errors.push(`编号 ${number} 已被领取，无法重复下载`);
       continue;
     }
 
