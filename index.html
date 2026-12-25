@@ -139,8 +139,8 @@ body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background
                 <input id="batchWechatInput" placeholder="例如：小王">
               </div>
               <div class="field">
-                <label>把卖家发给你的整段文案粘贴到这里</label>
-                <textarea id="batchDeliveryText" rows="6" placeholder="粘贴卖家复制的发货文案，系统会自动识别所有编号和密码"></textarea>
+                <label>把卖家发给你的整段文案粘贴到这里（支持跨大分类/小分类）</label>
+                <textarea id="batchDeliveryText" rows="6" placeholder="粘贴卖家复制的发货文案，系统会自动识别所有分类、编号和密码"></textarea>
               </div>
               <div class="row">
                 <button class="btn" id="batchParseBtn" style="width:auto;padding:10px 18px">识别并批量领取</button>
@@ -292,23 +292,40 @@ document.getElementById('claimDownloadBtn').onclick=async()=>{const number=docum
 function parseDeliveryText(text){
   const lines=String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
   let items=[],cur=null,shopIdInText='';
+  function pushCur(){
+    if(cur&&cur.number&&cur.password)items.push({...cur});
+  }
   for(const line of lines){
     if(/^店铺ID[：:]/.test(line)){shopIdInText=line.replace(/^店铺ID[：:]/,'').trim();continue}
     if(/^网站[：:]/.test(line)||/^共\s*\d+\s*张/.test(line)||/^打开网站/.test(line)||/^未找到编号/.test(line))continue;
     const m=line.match(/^(?:\d+\.\s*)?分类[：:]\s*(.*)$/);
     if(m){
-      if(cur&&(cur.number||cur.password))items.push(cur);
+      pushCur();
       const catText=m[1].trim();
-      const parts=catText.split(' / ');
+      const parts=catText.split(/\s*\/\s*/);
       const parentName=parts.shift()||'';
       const subName=parts.join(' / ').trim();
       cur={parentName,subName,number:null,password:''};
       continue;
     }
-    if(/^编号[：:]/.test(line)){if(!cur)cur={parentName:'',subName:'',number:null,password:''};cur.number=Number(line.replace(/^编号[：:]/,'').trim());continue}
-    if(/^密码[：:]/.test(line)){if(!cur)cur={parentName:'',subName:'',number:null,password:''};cur.password=line.replace(/^密码[：:]/,'').trim();continue}
+    if(/^编号[：:]/.test(line)){
+      const raw=line.replace(/^编号[：:]/,'').replace(/[^\d]/g,'');
+      const val=Number(raw);
+      if(cur&&cur.number){
+        pushCur();
+        cur={...cur,number:null,password:''};
+      }
+      if(!cur)cur={parentName:'',subName:'',number:null,password:''};
+      cur.number=val;
+      continue;
+    }
+    if(/^密码[：:]/.test(line)){
+      if(!cur)cur={parentName:'',subName:'',number:null,password:''};
+      cur.password=line.replace(/^密码[：:]/,'').trim();
+      continue;
+    }
   }
-  if(cur&&(cur.number||cur.password))items.push(cur);
+  pushCur();
   items=items.filter(it=>it.number&&it.password);
   return {shopId:shopIdInText,items};
 }
