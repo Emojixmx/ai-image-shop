@@ -45,7 +45,6 @@ try {
   console.error('[严重警告] 上传目录不可写:', UPLOAD_DIR, e.message);
 }
 
-// ===== 批量领取 ZIP 生成 =====
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -496,7 +495,6 @@ function buildOrderItemsForAdmin(db, o, sellerId) {
   });
 }
 
-// ---- 卖家注册/登录 ----
 app.post('/api/admin/register', asyncHandler(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
@@ -580,7 +578,6 @@ app.put('/api/admin/profile', requireAdmin, asyncHandler(async (req, res) => {
   res.json({ ok: true, user: userPublic(admin) });
 }));
 
-// ---- 水印 ----
 app.post('/api/admin/watermarks/upload', requireAdmin, asyncHandler(async (req, res) => {
   const { dataUrl } = req.body;
   const key = saveDataUrl(dataUrl, WATERMARK_DIR);
@@ -630,7 +627,6 @@ app.put('/api/admin/watermarks', requireAdmin, asyncHandler(async (req, res) => 
   res.json({ ok: true, watermarks: cleanedWatermarks, combos });
 }));
 
-// ---- 分类 ----
 app.get('/api/admin/categories', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -704,7 +700,6 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 同时上传 ----
 app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), asyncHandler(async (req, res) => {
   try {
     const { categoryId, passwords, previews, watermarkComboIds, prices } = req.body;
@@ -751,7 +746,6 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), asyncH
   }
 }));
 
-// ---- 分别上传 ----
 app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.fields([
   { name: 'displayFiles', maxCount: 200 },
   { name: 'claimFiles', maxCount: 200 }
@@ -806,7 +800,6 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
   }
 }));
 
-// ---- 排序 / 倒序 / 上架 ----
 app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
   const { order } = req.body;
   if (!Array.isArray(order)) return res.status(400).json({ error: '排序数据格式不对' });
@@ -873,35 +866,6 @@ app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
     }));
 });
 
-// ---- 全部图片：用于卖家跨分类批量生成领取码 ----
-app.get('/api/admin/all-images', requireAdmin, (req, res) => {
-  const db = loadDB();
-  const sellerId = req.session.adminId;
-  const cats = db.categories.filter(c => c.seller_id === sellerId);
-  const catMap = new Map(cats.map(c => [c.id, c]));
-
-  const imgs = db.images.filter(i => i.seller_id === sellerId).sort((a, b) => {
-    const ca = catMap.get(a.category_id), cb = catMap.get(b.category_id);
-    const pa = ca && ca.parent_id ? catMap.get(ca.parent_id) : null;
-    const pb = cb && cb.parent_id ? catMap.get(cb.parent_id) : null;
-    const sa = (pa ? pa.name : '') + '|' + (ca ? ca.name : '') + '|' + String(a.number).padStart(6, '0');
-    const sb = (pb ? pb.name : '') + '|' + (cb ? cb.name : '') + '|' + String(b.number).padStart(6, '0');
-    return sa.localeCompare(sb, 'zh-CN', { numeric: true });
-  });
-
-  res.json(imgs.map(i => {
-    const cat = catMap.get(i.category_id);
-    const parent = cat && cat.parent_id ? catMap.get(cat.parent_id) : null;
-    return {
-      id: i.id, number: i.number, original_name: i.original_name,
-      parentName: parent ? parent.name : '', subName: cat ? cat.name : '',
-      enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0,
-      plain_password: i.plain_password || '', price: i.price || ''
-    };
-  }));
-});
-
-// ---- 单图价格/原图/预览/密码/删除/上下架 ----
 app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
@@ -1016,7 +980,6 @@ app.put('/api/admin/images/:id/unpublish', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 订单 ----
 app.get('/api/admin/orders', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
@@ -1085,7 +1048,6 @@ app.post('/api/admin/orders/:id/reject', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---- 买家公开接口 ----
 app.get('/api/shop/:shopId/info', (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
@@ -1180,44 +1142,69 @@ app.post('/api/shop/:shopId/orders', asyncHandler(async (req, res) => {
   res.json({ ok: true, orderId: maxId + 1, itemCount: orderItems.length });
 }));
 
+// ===== 单张领取：允许重复领取，第 2 次起需要 confirmReclaim =====
 app.post('/api/shop/:shopId/download', asyncHandler(async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
-  const { categoryId, number, password, buyerWechat } = req.body;
+
+  const { categoryId, number, password, buyerWechat, confirmReclaim } = req.body;
   const wechat = String(buyerWechat || '').trim();
   if (!wechat) return res.status(400).json({ error: '请填写你的微信名' });
+
   const cat = db.categories.find(c => c.id === Number(categoryId) && c.seller_id === admin.id);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
+
   const img = db.images.find(i => i.category_id === cat.id && i.number === Number(number) && i.seller_id === admin.id);
   if (!img) return res.status(404).json({ error: '编号不存在' });
-  if (img.claimed) return res.status(400).json({ error: '该图片已被领取，无法重复下载' });
+
   const ok = await bcrypt.compare(String(password || ''), img.password_hash);
   if (!ok) return res.status(401).json({ error: '密码错误' });
+
   const filePath = path.join(UPLOAD_DIR, img.file_key);
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: '文件不存在' });
+
+  const existingClaims = db.claims.filter(cl => cl.image_id === img.id && cl.seller_id === admin.id);
+  const claimCount = existingClaims.length;
+
+  if (claimCount > 0 && !confirmReclaim) {
+    return res.status(409).json({
+      needConfirm: true,
+      count: claimCount,
+      nextCount: claimCount + 1,
+      message: `该图片已领取 ${claimCount} 次，确认第 ${claimCount + 1} 次领取？`
+    });
+  }
+
   const maxClaimId = db.claims.length ? Math.max(...db.claims.map(c => c.id)) : 0;
   db.claims.push({
-    id: maxClaimId + 1, seller_id: admin.id, category_id: cat.id,
-    image_id: img.id, image_number: img.number, buyer_wechat: wechat,
+    id: maxClaimId + 1,
+    seller_id: admin.id,
+    category_id: cat.id,
+    image_id: img.id,
+    image_number: img.number,
+    buyer_wechat: wechat,
     created_at: new Date().toISOString()
   });
+
   img.claimed = 1;
   img.sold = 1;
   img.enabled = 0;
   img.draft = 0;
   saveDB(db);
+
   const ext = path.extname(img.original_name) || '';
+  res.setHeader('X-Claim-Count', String(claimCount + 1));
   res.download(filePath, `图片-${number}${ext}`);
 }));
 
-// ===== 批量领取：支持跨大分类/小分类，ZIP 打包 =====
+// ===== 批量领取：支持重复领取，有已领取的返回 needConfirm =====
 app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
 
-  const { items, buyerWechat } = req.body;
+  const { items, buyerWechat, confirmReclaim } = req.body;
   const wechat = String(buyerWechat || '').trim();
   if (!wechat) return res.status(400).json({ error: '请填写你的微信名' });
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: '没有可领取的编号' });
@@ -1225,6 +1212,7 @@ app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
   const seen = new Set();
   const targets = [];
   const errors = [];
+  const needConfirm = [];
 
   for (const raw of items) {
     const number = Number(raw.number);
@@ -1287,22 +1275,39 @@ app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
       continue;
     }
 
-    if (img.claimed) {
-      errors.push(`编号 ${number} 已被领取，无法重复下载`);
-      continue;
-    }
-
     const ok = await bcrypt.compare(password, img.password_hash);
     if (!ok) {
       errors.push(`编号 ${number} 密码错误`);
       continue;
     }
 
-    targets.push({ img, cat });
+    const claimCount = db.claims.filter(cl => cl.image_id === img.id && cl.seller_id === admin.id).length;
+
+    if (claimCount > 0 && !confirmReclaim) {
+      const subCat = db.categories.find(c => c.id === img.category_id);
+      const pCat = subCat && subCat.parent_id ? db.categories.find(c => c.id === subCat.parent_id) : null;
+      needConfirm.push({
+        number: img.number,
+        count: claimCount,
+        nextCount: claimCount + 1,
+        parentName: pCat ? pCat.name : parentName,
+        subName: subCat ? subCat.name : subName
+      });
+    }
+
+    targets.push({ img, cat, claimCount });
   }
 
   if (errors.length) {
     return res.status(400).json({ error: errors.join('；') });
+  }
+
+  if (needConfirm.length && !confirmReclaim) {
+    return res.status(409).json({
+      needConfirm: true,
+      items: needConfirm,
+      message: needConfirm.map(it => `编号 ${it.number} 已领取 ${it.count} 次`).join('；') + '，确认继续领取？'
+    });
   }
 
   const unique = [];
