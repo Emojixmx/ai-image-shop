@@ -808,8 +808,8 @@ app.post('/api/admin/watermarks/upload', requireAdmin, asyncHandler(async (req, 
 app.get('/api/watermark/:file', asyncHandler(async (req, res) => {
   const file = req.params.file;
   if (!file || path.basename(file) !== file) return res.status(400).end();
-  const url = await getCosSignedUrl('watermarks/' + file, 600);
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  const url = await getCosSignedUrl('watermarks/' + file, 3600);
+  res.setHeader('Cache-Control', 'public, max-age=1800');
   res.redirect(302, url);
 }));
 
@@ -959,28 +959,45 @@ app.post('/api/admin/categories/:id/publish-drafts', requireAdmin, (req, res) =>
   res.json({ ok: true, count });
 });
 
-app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
+app.get('/api/admin/categories/:id/images', requireAdmin, asyncHandler(async (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
   const catId = Number(req.params.id);
   const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
-  res.json(db.images
+
+  const list = db.images
     .filter(i => i.category_id === catId && i.seller_id === sellerId)
-    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
-    .map(i => {
-      const imgClaims = db.claims.filter(cl => cl.image_id === i.id && cl.seller_id === sellerId).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-      return {
-        id: i.id, number: i.number, original_name: i.original_name,
-        enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0, has_preview: !!i.preview_key,
-        watermark_combo_id: i.watermark_combo_id || '', temp_watermark: i.temp_watermark || null,
-        plain_password: i.plain_password || '', sort_order: i.sort_order, price: i.price || '',
-        claim_count: imgClaims.length,
-        last_claim_wechat: imgClaims.length ? (imgClaims[0].buyer_wechat || '') : '',
-        claims: imgClaims.map(cl => ({ wechat: cl.buyer_wechat, created_at: cl.created_at }))
-      };
-    }));
-});
+    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number));
+
+  const out = await Promise.all(list.map(async i => {
+    const imgClaims = db.claims
+      .filter(cl => cl.image_id === i.id && cl.seller_id === sellerId)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    let thumbUrl = '';
+    const key = i.preview_key || i.file_key;
+    if (key) {
+      try { thumbUrl = await getCosSignedUrl(key, 7200); } catch (e) {}
+    }
+
+    return {
+      id: i.id, number: i.number, original_name: i.original_name,
+      enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0,
+      has_preview: !!i.preview_key,
+      is_raw_preview: !!(i.preview_key && i.file_key && i.preview_key === i.file_key),
+      watermark_combo_id: i.watermark_combo_id || '', temp_watermark: i.temp_watermark || null,
+      plain_password: i.plain_password || '', sort_order: i.sort_order, price: i.price || '',
+      claim_count: imgClaims.length,
+      last_claim_wechat: imgClaims.length ? (imgClaims[0].buyer_wechat || '') : '',
+      claims: imgClaims.map(cl => ({ wechat: cl.buyer_wechat, created_at: cl.created_at })),
+      thumb_url: thumbUrl || ('/api/preview/' + i.id),
+      preview_url: thumbUrl || ('/api/preview/' + i.id)
+    };
+  }));
+
+  res.json(out);
+}));
 
 app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
   const db = loadDB();
@@ -1031,8 +1048,8 @@ app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res)
   if (!hasTokenHeader) {
     const key = img.preview_key || img.file_key;
     if (!key) return res.status(404).end();
-    const url = await getCosSignedUrl(key, 600);
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    const url = await getCosSignedUrl(key, 3600);
+    res.setHeader('Cache-Control', 'public, max-age=1800');
     return res.redirect(302, url);
   }
 
@@ -1128,8 +1145,8 @@ app.get('/api/admin/orders/:id/screenshot', requireAdmin, asyncHandler(async (re
   const db = loadDB();
   const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
   if (!order || !order.screenshot_key) return res.status(404).json({ error: '截图不存在' });
-  const url = await getCosSignedUrl(order.screenshot_key, 600);
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  const url = await getCosSignedUrl(order.screenshot_key, 3600);
+  res.setHeader('Cache-Control', 'public, max-age=1800');
   res.redirect(302, url);
 }));
 
@@ -1205,25 +1222,36 @@ app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
   })));
 });
 
-app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
+app.get('/api/shop/:shopId/categories/:id/images', asyncHandler(async (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
   const catId = Number(req.params.id);
   const cat = db.categories.find(c => c.id === catId && c.seller_id === admin.id);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
-  res.json(db.images
+
+  const list = db.images
     .filter(i => i.category_id === catId && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold)
-    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
-    .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
-});
+    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number));
+
+  const out = await Promise.all(list.map(async i => {
+    let previewUrl = '';
+    const key = i.preview_key || i.file_key;
+    if (key) {
+      try { previewUrl = await getCosSignedUrl(key, 7200); } catch (e) {}
+    }
+    return { id: i.id, number: i.number, preview_url: previewUrl || ('/api/preview/' + i.id), price: i.price || '' };
+  }));
+
+  res.json(out);
+}));
 
 app.get('/api/preview/:id', asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
   if (!img || !img.preview_key) return res.status(404).end();
-  const url = await getCosSignedUrl(img.preview_key, 600);
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  const url = await getCosSignedUrl(img.preview_key, 3600);
+  res.setHeader('Cache-Control', 'public, max-age=1800');
   res.redirect(302, url);
 }));
 
