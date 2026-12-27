@@ -1,6 +1,5 @@
 const express = require('express');
 const session = require('express-session');
-const multer = require('multer');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
@@ -48,14 +47,44 @@ function downloadCosBuffer(key) {
   });
 }
 
-function getCosSignedUrl(key) {
-  return cos.getObjectUrl({
+function getCosSignedUrl(key, expires = 300) {
+  return new Promise((resolve, reject) => {
+    cos.getObjectUrl({
+      Bucket: process.env.COS_BUCKET,
+      Region: process.env.COS_REGION,
+      Key: key,
+      Sign: true,
+      Expires: expires
+    }, (err, data) => {
+      if (err) reject(err);
+      else resolve(String(data.Url).replace(/^http:\/\//i, 'https://'));
+    });
+  });
+}
+
+function getPresignedPutUrl(key, expires = 1800) {
+  return new Promise((resolve, reject) => {
+    cos.getObjectUrl({
+      Bucket: process.env.COS_BUCKET,
+      Region: process.env.COS_REGION,
+      Key: key,
+      Sign: true,
+      Method: 'PUT',
+      Expires: expires
+    }, (err, data) => {
+      if (err) reject(err);
+      else resolve(String(data.Url).replace(/^http:\/\//i, 'https://'));
+    });
+  });
+}
+
+function deleteCosObject(key) {
+  if (!key) return;
+  cos.deleteObject({
     Bucket: process.env.COS_BUCKET,
     Region: process.env.COS_REGION,
-    Key: key,
-    Sign: true,
-    Expires: 300
-  });
+    Key: key
+  }, () => {});
 }
 
 async function saveDataUrlToCos(dataUrl, prefix) {
@@ -68,21 +97,6 @@ async function saveDataUrlToCos(dataUrl, prefix) {
   const key = prefix + '/' + crypto.randomUUID() + '.' + ext;
   await uploadToCos(buf, key, 'image/' + (ext === 'jpg' ? 'jpeg' : ext));
   return key;
-}
-
-async function runLimit(tasks, limit) {
-  const results = new Array(tasks.length);
-  let nextIndex = 0;
-  const workerCount = Math.min(limit, tasks.length);
-  const workers = Array.from({ length: workerCount }, async () => {
-    while (true) {
-      const current = nextIndex++;
-      if (current >= tasks.length) break;
-      results[current] = await tasks[current]();
-    }
-  });
-  await Promise.all(workers);
-  return results;
 }
 
 function crc32(buf) {
@@ -280,9 +294,6 @@ app.use(session({
   saveUninitialized: false,
   cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
 }));
-
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
-const uploadSeparate = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
 
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -496,6 +507,66 @@ app.put('/api/admin/profile', requireAdmin, asyncHandler(async (req, res) => {
   res.json({ ok: true, user: userPublic(admin) });
 }));
 
+app.post('/api/admin/presign-upload', requireAdmin, asyncHandler(async (req, res) => {
+  const { items } = req.body;
+  if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: '缺少上传信息' });
+  if (!process.env.COS_BUCKET || !process.env.COS_REGION || !process.env.COS_SECRET_ID || !process.env.COS_SECRET_KEY) {
+    return res.status(500).json({ error: 'COS 环境变量未配置' });
+  }
+  const results = [];
+  for (const it of items) {
+    const prefix = String(it.prefix || 'uploads').replace(/[^a-z0-9_-]/gi, '') || 'uploads';
+    let ext = String(it.ext || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+    if (!ext || ext === '.') ext = '.jpg';
+    if (!ext.startsWith('.')) ext = '.' + ext;
+    const key = prefix + '/' + crypto.randomUUID() + ext;
+    const url = await getPresignedPutUrl(key, 1800);
+    results.push({ key, url });
+  }
+  res.json({ ok: true, items: results });
+}));
+
+app.post('/api/admin/images/upload-commit', requireAdmin, asyncHandler(async (req, res) => {
+  const { categoryId, images } = req.body;
+  if (!Array.isArray(images) || !images.length) return res.status(400).json({ error: '没有可提交的图片' });
+  const catId = Number(categoryId);
+  const sellerId = req.session.adminId;
+  const db = loadDB();
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
+
+  const existing = db.images.filter(i => i.category_id === catId);
+  let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
+  let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
+  let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
+  const results = [];
+
+  for (const it of images) {
+    const fileKey = String(it.file_key || '');
+    const previewKey = String(it.preview_key || '');
+    if (!fileKey.startsWith('uploads/')) return res.status(400).json({ error: '原图 key 无效' });
+    if (previewKey && !previewKey.startsWith('previews/')) return res.status(400).json({ error: '预览图 key 无效' });
+    const pwd = (it.password && String(it.password).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
+    const price = it.price === undefined ? '' : String(it.price).trim();
+    maxNum++; maxId++; maxSort++;
+    const img = {
+      id: maxId, seller_id: sellerId, category_id: catId, number: maxNum, sort_order: maxSort,
+      file_key: fileKey, preview_key: previewKey,
+      watermark_combo_id: it.watermark_combo_id ? String(it.watermark_combo_id) : '',
+      temp_watermark: null, price,
+      original_name: String(it.original_name || ''),
+      mime_type: String(it.mime_type || 'application/octet-stream'),
+      password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
+      enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
+    };
+    db.images.push(img);
+    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: pwd, price });
+  }
+  saveDB(db);
+  res.json({ ok: true, images: results });
+}));
+
 app.post('/api/admin/watermarks/upload', requireAdmin, asyncHandler(async (req, res) => {
   const { dataUrl } = req.body;
   const key = await saveDataUrlToCos(dataUrl, 'watermarks');
@@ -506,7 +577,8 @@ app.post('/api/admin/watermarks/upload', requireAdmin, asyncHandler(async (req, 
 app.get('/api/watermark/:file', asyncHandler(async (req, res) => {
   const file = req.params.file;
   if (!file || path.basename(file) !== file) return res.status(400).end();
-  res.redirect(getCosSignedUrl('watermarks/' + file));
+  const url = await getCosSignedUrl('watermarks/' + file, 600);
+  res.redirect(url);
 }));
 
 app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
@@ -602,6 +674,8 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   const deletedImageIds = new Set();
   db.images.filter(i => ids.has(i.category_id) && i.seller_id === sellerId).forEach(img => {
     deletedImageIds.add(img.id);
+    deleteCosObject(img.file_key);
+    deleteCosObject(img.preview_key);
   });
   db.claims = db.claims.filter(cl => !deletedImageIds.has(cl.image_id));
   db.images = db.images.filter(i => !(ids.has(i.category_id) && i.seller_id === sellerId));
@@ -609,133 +683,6 @@ app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
   saveDB(db);
   res.json({ ok: true });
 });
-
-app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), asyncHandler(async (req, res) => {
-  const { categoryId, passwords, previews, watermarkComboIds, prices } = req.body;
-  let pwdList = [], previewList = [], comboIdList = [], priceList = [];
-  try { pwdList = JSON.parse(passwords || '[]'); } catch (e) {}
-  try { previewList = JSON.parse(previews || '[]'); } catch (e) {}
-  try { comboIdList = JSON.parse(watermarkComboIds || '[]'); } catch (e) {}
-  try { priceList = JSON.parse(prices || '[]'); } catch (e) {}
-
-  const catId = Number(categoryId);
-  const sellerId = req.session.adminId;
-  const db = loadDB();
-  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
-  if (!cat) return res.status(404).json({ error: '分类不存在' });
-  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
-
-  const existing = db.images.filter(i => i.category_id === catId);
-  let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
-  let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
-  let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
-
-  const tasks = req.files.map((file, i) => async () => {
-    const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
-    const price = (priceList[i] !== undefined) ? String(priceList[i]).trim() : '';
-    const ext = path.extname(file.originalname) || (file.mimetype === 'image/png' ? '.png' : '.jpg');
-    const fileKey = 'uploads/' + crypto.randomUUID() + ext;
-
-    await uploadToCos(file.buffer, fileKey, file.mimetype);
-
-    let previewKey = '';
-    if (previewList[i]) {
-      try { previewKey = await saveDataUrlToCos(previewList[i], 'previews'); } catch (e) {}
-    }
-
-    return {
-      pwd, price, file, fileKey, previewKey,
-      comboId: comboIdList[i] ? String(comboIdList[i]) : ''
-    };
-  });
-
-  const prepared = await runLimit(tasks, 5);
-  const results = [];
-
-  for (const p of prepared) {
-    maxNum++; maxId++; maxSort++;
-    const img = {
-      id: maxId, seller_id: sellerId, category_id: catId, number: maxNum, sort_order: maxSort,
-      file_key: p.fileKey, preview_key: p.previewKey,
-      watermark_combo_id: p.comboId,
-      temp_watermark: null, price: p.price,
-      original_name: p.file.originalname, mime_type: p.file.mimetype,
-      password_hash: await bcrypt.hash(p.pwd, 10), plain_password: p.pwd,
-      enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
-    };
-    db.images.push(img);
-    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: p.pwd, price: p.price });
-  }
-
-  saveDB(db);
-  res.json({ ok: true, images: results });
-}));
-
-app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.fields([
-  { name: 'displayFiles', maxCount: 200 },
-  { name: 'claimFiles', maxCount: 200 }
-]), asyncHandler(async (req, res) => {
-  const displayFiles = (req.files && req.files.displayFiles) || [];
-  const claimFiles = (req.files && req.files.claimFiles) || [];
-  if (!displayFiles.length || !claimFiles.length) return res.status(400).json({ error: '展示图和领取图都要选' });
-  if (displayFiles.length !== claimFiles.length) return res.status(400).json({ error: '展示图和领取图数量必须一致' });
-
-  const { categoryId, passwords, prices } = req.body;
-  let pwdList = [], priceList = [];
-  try { pwdList = JSON.parse(passwords || '[]'); } catch (e) {}
-  try { priceList = JSON.parse(prices || '[]'); } catch (e) {}
-
-  const catId = Number(categoryId);
-  const sellerId = req.session.adminId;
-  const db = loadDB();
-  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
-  if (!cat) return res.status(404).json({ error: '分类不存在' });
-  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
-
-  const existing = db.images.filter(i => i.category_id === catId);
-  let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
-  let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
-  let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
-
-  const tasks = claimFiles.map((claim, i) => async () => {
-    const display = displayFiles[i];
-    const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
-    const price = (priceList[i] !== undefined) ? String(priceList[i]).trim() : '';
-
-    const claimExt = path.extname(claim.originalname) || (claim.mimetype === 'image/png' ? '.png' : '.jpg');
-    const displayExt = path.extname(display.originalname) || (display.mimetype === 'image/png' ? '.png' : '.jpg');
-
-    const claimKey = 'uploads/' + crypto.randomUUID() + claimExt;
-    const previewKey = 'previews/' + crypto.randomUUID() + displayExt;
-
-    await Promise.all([
-      uploadToCos(claim.buffer, claimKey, claim.mimetype),
-      uploadToCos(display.buffer, previewKey, display.mimetype)
-    ]);
-
-    return { pwd, price, claim, claimKey, previewKey };
-  });
-
-  const prepared = await runLimit(tasks, 5);
-  const results = [];
-
-  for (const p of prepared) {
-    maxNum++; maxId++; maxSort++;
-    const img = {
-      id: maxId, seller_id: sellerId, category_id: catId, number: maxNum, sort_order: maxSort,
-      file_key: p.claimKey, preview_key: p.previewKey,
-      watermark_combo_id: '', temp_watermark: null, price: p.price,
-      original_name: p.claim.originalname, mime_type: p.claim.mimetype,
-      password_hash: await bcrypt.hash(p.pwd, 10), plain_password: p.pwd,
-      enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
-    };
-    db.images.push(img);
-    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: p.pwd, price: p.price });
-  }
-
-  saveDB(db);
-  res.json({ ok: true, images: results });
-}));
 
 app.put('/api/admin/categories/:id/reorder', requireAdmin, (req, res) => {
   const { order } = req.body;
@@ -847,15 +794,18 @@ app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res)
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
-  res.redirect(getCosSignedUrl(img.file_key));
+  const buf = await downloadCosBuffer(img.file_key);
+  res.setHeader('Content-Type', img.mime_type || 'application/octet-stream');
+  res.send(buf);
 }));
 
 app.put('/api/admin/images/:id/preview', requireAdmin, asyncHandler(async (req, res) => {
-  const { previewDataUrl, watermarkComboId, tempWatermark } = req.body;
+  const { previewDataUrl, preview_key, watermarkComboId, tempWatermark } = req.body;
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
-  const key = await saveDataUrlToCos(previewDataUrl, 'previews');
+  let key = preview_key;
+  if (!key && previewDataUrl) key = await saveDataUrlToCos(previewDataUrl, 'previews');
   if (!key) return res.status(400).json({ error: '预览图无效' });
   img.preview_key = key;
   if (watermarkComboId !== undefined) img.watermark_combo_id = String(watermarkComboId || '');
@@ -884,6 +834,8 @@ app.delete('/api/admin/images/:id', requireAdmin, (req, res) => {
   if (idx === -1) return res.status(404).json({ error: '图片不存在' });
   const img = db.images[idx];
   const catId = img.category_id;
+  deleteCosObject(img.file_key);
+  deleteCosObject(img.preview_key);
   db.claims = db.claims.filter(cl => cl.image_id !== img.id);
   db.images.splice(idx, 1);
   renumberCategory(db, catId, sellerId);
@@ -934,7 +886,8 @@ app.get('/api/admin/orders/:id/screenshot', requireAdmin, asyncHandler(async (re
   const db = loadDB();
   const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
   if (!order || !order.screenshot_key) return res.status(404).json({ error: '截图不存在' });
-  res.redirect(getCosSignedUrl(order.screenshot_key));
+  const url = await getCosSignedUrl(order.screenshot_key, 600);
+  res.redirect(url);
 }));
 
 app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
@@ -1026,7 +979,8 @@ app.get('/api/preview/:id', asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
   if (!img || !img.preview_key) return res.status(404).end();
-  res.redirect(getCosSignedUrl(img.preview_key));
+  const url = await getCosSignedUrl(img.preview_key, 600);
+  res.redirect(url);
 }));
 
 app.post('/api/shop/:shopId/orders', asyncHandler(async (req, res) => {
@@ -1225,13 +1179,13 @@ app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
     }
   }
 
-  const fileTasks = unique.map(t => async () => {
+  const files = [];
+  for (const t of unique) {
     const buf = await downloadCosBuffer(t.img.file_key);
     const ext = path.extname(t.img.original_name) || '';
-    return { name: `图片-${t.img.number}${ext}`, data: buf };
-  });
+    files.push({ name: `图片-${t.img.number}${ext}`, data: buf });
+  }
 
-  const files = await runLimit(fileTasks, 5);
   const zipBuf = createZip(files);
 
   let maxClaimId = db.claims.length ? Math.max(...db.claims.map(c => c.id)) : 0;
@@ -1261,12 +1215,6 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.use((err, req, res, next) => {
   console.error('[请求错误]', req.method, req.path, err);
   if (res.headersSent) return next(err);
-  if (err instanceof multer.MulterError) {
-    if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(413).json({ error: '单张图片超过大小限制（当前上限 100MB）' });
-    }
-    return res.status(400).json({ error: '上传出错：' + err.message });
-  }
   const msg = (err && err.message) ? err.message : '服务器内部错误';
   res.status(500).json({ error: '服务器内部错误：' + msg });
 });
