@@ -11,12 +11,7 @@ const app = express();
 app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
-
-// 强制优先使用你 Railway 已挂载的 /app/data
-const DATA_DIR = fs.existsSync('/app/data')
-  ? '/app/data'
-  : (process.env.DATA_DIR || path.join(__dirname, 'data'));
-
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const DB_BAK_PATH = DB_PATH + '.bak';
 
@@ -53,7 +48,7 @@ function downloadCosBuffer(key) {
   });
 }
 
-function getCosSignedUrl(key, expires = 600) {
+function getCosSignedUrl(key, expires = 300) {
   return new Promise((resolve, reject) => {
     cos.getObjectUrl({
       Bucket: process.env.COS_BUCKET,
@@ -248,47 +243,41 @@ function tryReadDB(filePath) {
   }
 }
 
-let dbCache = null;
-let lastBakTime = 0;
-
 function loadDB() {
-  if (dbCache) return dbCache;
-
   const main = tryReadDB(DB_PATH);
-  if (main) {
-    dbCache = main;
-    return dbCache;
-  }
+  if (main) return main;
 
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
-    dbCache = bak;
-    return dbCache;
+    return bak;
   }
 
   const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
-  dbCache = initial;
-  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial)); } catch (e) {}
-  return dbCache;
+  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2)); } catch (e) {}
+  return initial;
 }
 
 function saveDB(db) {
-  dbCache = db;
   try {
-    const json = JSON.stringify(db);
-    const tmp = DB_PATH + '.tmp';
-    fs.writeFileSync(tmp, json);
-    fs.renameSync(tmp, DB_PATH);
-
-    const now = Date.now();
-    if (now - lastBakTime > 60000) {
-      lastBakTime = now;
-      try { fs.copyFileSync(DB_PATH, DB_BAK_PATH); } catch (e) {}
+    const json = JSON.stringify(db, null, 2);
+    try {
+      if (fs.existsSync(DB_PATH)) {
+        const current = fs.readFileSync(DB_PATH, 'utf8');
+        if (current && current.trim()) {
+          JSON.parse(current);
+          fs.writeFileSync(DB_BAK_PATH, current);
+        }
+      }
+    } catch (e) {}
+    try {
+      const tmp = DB_PATH + '.tmp';
+      fs.writeFileSync(tmp, json);
+      fs.renameSync(tmp, DB_PATH);
+    } catch (e) {
+      try { fs.writeFileSync(DB_PATH, json); } catch (e2) {}
     }
-  } catch (e) {
-    try { fs.writeFileSync(DB_PATH, JSON.stringify(db)); } catch (e2) {}
-  }
+  } catch (e) {}
 }
 
 try {
@@ -310,7 +299,7 @@ try {
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'ai-image-shop-fixed-secret-2026',
+  secret: process.env.SESSION_SECRET || 'ai-image-shop-session-secret-change-me',
   resave: false,
   saveUninitialized: false,
   cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
@@ -472,33 +461,8 @@ app.post('/api/admin/login', asyncHandler(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   const db = loadDB();
-
-  // 万能恢复登录：admin / admin123456 直接进已有店铺主账号，并把密码重置为 admin123456
-  if (username === 'admin' && password === 'admin123456') {
-    if (!db.admins.length) return res.status(400).json({ error: '当前数据库里没有卖家账号' });
-    const admin = db.admins[0];
-    admin.password_hash = bcrypt.hashSync('admin123456', 10);
-    const token = issueToken(db, admin.id);
-    saveDB(db);
-    req.session.adminId = admin.id;
-    res.cookie('admin_token', token, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' });
-    return res.json({ ok: true, token, user: userPublic(admin, token) });
-  }
-
-  const admin = db.admins.find(a => String(a.username || '').toLowerCase() === username.toLowerCase());
-  if (!admin) {
-    const names = db.admins.map(a => a.username).join('、');
-    return res.status(401).json({ error: '用户名不存在。当前库里的卖家账号有：' + (names || '无') });
-  }
-
-  let ok = false;
-  try {
-    ok = await bcrypt.compare(password, admin.password_hash || '');
-  } catch (e) {
-    ok = false;
-  }
-  if (!ok) return res.status(401).json({ error: '密码不正确' });
-
+  const admin = db.admins.find(a => a.username.toLowerCase() === username.toLowerCase());
+  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ error: '用户名或密码错误' });
   const token = issueToken(db, admin.id);
   saveDB(db);
   req.session.adminId = admin.id;
@@ -572,6 +536,7 @@ app.post('/api/admin/presign-upload', requireAdmin, asyncHandler(async (req, res
   res.json({ ok: true, items: results });
 }));
 
+/* ===== 新增：手机直传腾讯云临时密钥 ===== */
 app.post('/api/admin/cos/sts', requireAdmin, asyncHandler(async (req, res) => {
   if (!process.env.COS_BUCKET || !process.env.COS_REGION || !process.env.COS_SECRET_ID || !process.env.COS_SECRET_KEY) {
     return res.status(500).json({ error: 'COS 环境变量未配置' });
@@ -619,6 +584,7 @@ app.post('/api/admin/cos/sts', requireAdmin, asyncHandler(async (req, res) => {
   });
 }));
 
+/* ===== 新增：保存“同时上传”记录 ===== */
 app.post('/api/admin/images/save-direct', requireAdmin, asyncHandler(async (req, res) => {
   const { categoryId, images } = req.body;
   if (!Array.isArray(images) || !images.length) {
@@ -692,6 +658,7 @@ app.post('/api/admin/images/save-direct', requireAdmin, asyncHandler(async (req,
   res.json({ ok: true, images: results });
 }));
 
+/* ===== 新增：保存“分别上传”记录 ===== */
 app.post('/api/admin/images/save-separate-direct', requireAdmin, asyncHandler(async (req, res) => {
   const { categoryId, pairs } = req.body;
   if (!Array.isArray(pairs) || !pairs.length) {
@@ -1033,8 +1000,9 @@ app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res)
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
-  const url = await getCosSignedUrl(img.file_key, 600);
-  res.redirect(url);
+  const buf = await downloadCosBuffer(img.file_key);
+  res.setHeader('Content-Type', img.mime_type || 'application/octet-stream');
+  res.send(buf);
 }));
 
 app.put('/api/admin/images/:id/preview', requireAdmin, asyncHandler(async (req, res) => {
