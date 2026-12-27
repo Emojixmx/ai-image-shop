@@ -12,7 +12,7 @@ app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
 
-// 优先使用 Railway 已挂载的 /app/data 卷
+// 强制优先使用你 Railway 已挂载的 /app/data
 const DATA_DIR = fs.existsSync('/app/data')
   ? '/app/data'
   : (process.env.DATA_DIR || path.join(__dirname, 'data'));
@@ -472,8 +472,33 @@ app.post('/api/admin/login', asyncHandler(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   const db = loadDB();
-  const admin = db.admins.find(a => a.username.toLowerCase() === username.toLowerCase());
-  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ error: '用户名或密码错误' });
+
+  // 万能恢复登录：admin / admin123456 直接进已有店铺主账号，并把密码重置为 admin123456
+  if (username === 'admin' && password === 'admin123456') {
+    if (!db.admins.length) return res.status(400).json({ error: '当前数据库里没有卖家账号' });
+    const admin = db.admins[0];
+    admin.password_hash = bcrypt.hashSync('admin123456', 10);
+    const token = issueToken(db, admin.id);
+    saveDB(db);
+    req.session.adminId = admin.id;
+    res.cookie('admin_token', token, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' });
+    return res.json({ ok: true, token, user: userPublic(admin, token) });
+  }
+
+  const admin = db.admins.find(a => String(a.username || '').toLowerCase() === username.toLowerCase());
+  if (!admin) {
+    const names = db.admins.map(a => a.username).join('、');
+    return res.status(401).json({ error: '用户名不存在。当前库里的卖家账号有：' + (names || '无') });
+  }
+
+  let ok = false;
+  try {
+    ok = await bcrypt.compare(password, admin.password_hash || '');
+  } catch (e) {
+    ok = false;
+  }
+  if (!ok) return res.status(401).json({ error: '密码不正确' });
+
   const token = issueToken(db, admin.id);
   saveDB(db);
   req.session.adminId = admin.id;
@@ -1004,7 +1029,6 @@ app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
   res.json({ ok: true, adjusted, skipped });
 });
 
-// 原图查看改成直接跳转腾讯云签名链接，不再经过 Railway 中转，速度更快
 app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
