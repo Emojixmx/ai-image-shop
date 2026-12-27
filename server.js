@@ -11,7 +11,12 @@ const app = express();
 app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+
+// 优先使用 Railway 已挂载的 /app/data 卷
+const DATA_DIR = fs.existsSync('/app/data')
+  ? '/app/data'
+  : (process.env.DATA_DIR || path.join(__dirname, 'data'));
+
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const DB_BAK_PATH = DB_PATH + '.bak';
 
@@ -48,19 +53,8 @@ function downloadCosBuffer(key) {
   });
 }
 
-const signedUrlCache = new Map();
-const signedUrlPending = new Map();
-
 function getCosSignedUrl(key, expires = 600) {
-  const now = Date.now();
-  const hit = signedUrlCache.get(key);
-  if (hit && hit.expiresAt > now + 30000) {
-    return Promise.resolve(hit.url);
-  }
-  if (signedUrlPending.has(key)) {
-    return signedUrlPending.get(key);
-  }
-  const p = new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     cos.getObjectUrl({
       Bucket: process.env.COS_BUCKET,
       Region: process.env.COS_REGION,
@@ -68,21 +62,10 @@ function getCosSignedUrl(key, expires = 600) {
       Sign: true,
       Expires: expires
     }, (err, data) => {
-      signedUrlPending.delete(key);
-      if (err) return reject(err);
-      const url = String(data.Url).replace(/^http:\/\//i, 'https://');
-      signedUrlCache.set(key, { url, expiresAt: Date.now() + Math.max(60, expires - 60) * 1000 });
-      if (signedUrlCache.size > 3000) {
-        const t = Date.now();
-        for (const [k, v] of signedUrlCache) {
-          if (v.expiresAt <= t) signedUrlCache.delete(k);
-        }
-      }
-      resolve(url);
+      if (err) reject(err);
+      else resolve(String(data.Url).replace(/^http:\/\//i, 'https://'));
     });
   });
-  signedUrlPending.set(key, p);
-  return p;
 }
 
 function getPresignedPutUrl(key, expires = 1800) {
@@ -254,8 +237,6 @@ function normalizeDB(db) {
   return db;
 }
 
-let cachedDB = null;
-
 function tryReadDB(filePath) {
   if (!fs.existsSync(filePath)) return null;
   try {
@@ -267,45 +248,47 @@ function tryReadDB(filePath) {
   }
 }
 
+let dbCache = null;
+let lastBakTime = 0;
+
 function loadDB() {
-  if (cachedDB) return cachedDB;
+  if (dbCache) return dbCache;
+
   const main = tryReadDB(DB_PATH);
-  if (main) { cachedDB = main; return cachedDB; }
+  if (main) {
+    dbCache = main;
+    return dbCache;
+  }
 
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
-    cachedDB = bak;
-    return cachedDB;
+    dbCache = bak;
+    return dbCache;
   }
 
   const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
-  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2)); } catch (e) {}
-  cachedDB = initial;
-  return cachedDB;
+  dbCache = initial;
+  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial)); } catch (e) {}
+  return dbCache;
 }
 
 function saveDB(db) {
-  cachedDB = db;
+  dbCache = db;
   try {
-    const json = JSON.stringify(db, null, 2);
-    try {
-      if (fs.existsSync(DB_PATH)) {
-        const current = fs.readFileSync(DB_PATH, 'utf8');
-        if (current && current.trim()) {
-          JSON.parse(current);
-          fs.writeFileSync(DB_BAK_PATH, current);
-        }
-      }
-    } catch (e) {}
-    try {
-      const tmp = DB_PATH + '.tmp';
-      fs.writeFileSync(tmp, json);
-      fs.renameSync(tmp, DB_PATH);
-    } catch (e) {
-      try { fs.writeFileSync(DB_PATH, json); } catch (e2) {}
+    const json = JSON.stringify(db);
+    const tmp = DB_PATH + '.tmp';
+    fs.writeFileSync(tmp, json);
+    fs.renameSync(tmp, DB_PATH);
+
+    const now = Date.now();
+    if (now - lastBakTime > 60000) {
+      lastBakTime = now;
+      try { fs.copyFileSync(DB_PATH, DB_BAK_PATH); } catch (e) {}
     }
-  } catch (e) {}
+  } catch (e) {
+    try { fs.writeFileSync(DB_PATH, JSON.stringify(db)); } catch (e2) {}
+  }
 }
 
 try {
@@ -327,7 +310,7 @@ try {
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'ai-image-shop-session-secret-change-me',
+  secret: process.env.SESSION_SECRET || 'ai-image-shop-fixed-secret-2026',
   resave: false,
   saveUninitialized: false,
   cookie: { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax' }
@@ -808,9 +791,8 @@ app.post('/api/admin/watermarks/upload', requireAdmin, asyncHandler(async (req, 
 app.get('/api/watermark/:file', asyncHandler(async (req, res) => {
   const file = req.params.file;
   if (!file || path.basename(file) !== file) return res.status(400).end();
-  const url = await getCosSignedUrl('watermarks/' + file, 3600);
-  res.setHeader('Cache-Control', 'public, max-age=1800');
-  res.redirect(302, url);
+  const url = await getCosSignedUrl('watermarks/' + file, 600);
+  res.redirect(url);
 }));
 
 app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
@@ -959,45 +941,28 @@ app.post('/api/admin/categories/:id/publish-drafts', requireAdmin, (req, res) =>
   res.json({ ok: true, count });
 });
 
-app.get('/api/admin/categories/:id/images', requireAdmin, asyncHandler(async (req, res) => {
+app.get('/api/admin/categories/:id/images', requireAdmin, (req, res) => {
   const db = loadDB();
   const sellerId = req.session.adminId;
   const catId = Number(req.params.id);
   const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
-
-  const list = db.images
+  res.json(db.images
     .filter(i => i.category_id === catId && i.seller_id === sellerId)
-    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number));
-
-  const out = await Promise.all(list.map(async i => {
-    const imgClaims = db.claims
-      .filter(cl => cl.image_id === i.id && cl.seller_id === sellerId)
-      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-    let thumbUrl = '';
-    const key = i.preview_key || i.file_key;
-    if (key) {
-      try { thumbUrl = await getCosSignedUrl(key, 7200); } catch (e) {}
-    }
-
-    return {
-      id: i.id, number: i.number, original_name: i.original_name,
-      enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0,
-      has_preview: !!i.preview_key,
-      is_raw_preview: !!(i.preview_key && i.file_key && i.preview_key === i.file_key),
-      watermark_combo_id: i.watermark_combo_id || '', temp_watermark: i.temp_watermark || null,
-      plain_password: i.plain_password || '', sort_order: i.sort_order, price: i.price || '',
-      claim_count: imgClaims.length,
-      last_claim_wechat: imgClaims.length ? (imgClaims[0].buyer_wechat || '') : '',
-      claims: imgClaims.map(cl => ({ wechat: cl.buyer_wechat, created_at: cl.created_at })),
-      thumb_url: thumbUrl || ('/api/preview/' + i.id),
-      preview_url: thumbUrl || ('/api/preview/' + i.id)
-    };
-  }));
-
-  res.json(out);
-}));
+    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
+    .map(i => {
+      const imgClaims = db.claims.filter(cl => cl.image_id === i.id && cl.seller_id === sellerId).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      return {
+        id: i.id, number: i.number, original_name: i.original_name,
+        enabled: i.enabled, draft: i.draft || 0, claimed: i.claimed, sold: i.sold || 0, has_preview: !!i.preview_key,
+        watermark_combo_id: i.watermark_combo_id || '', temp_watermark: i.temp_watermark || null,
+        plain_password: i.plain_password || '', sort_order: i.sort_order, price: i.price || '',
+        claim_count: imgClaims.length,
+        last_claim_wechat: imgClaims.length ? (imgClaims[0].buyer_wechat || '') : '',
+        claims: imgClaims.map(cl => ({ wechat: cl.buyer_wechat, created_at: cl.created_at }))
+      };
+    }));
+});
 
 app.put('/api/admin/images/:id/price', requireAdmin, (req, res) => {
   const db = loadDB();
@@ -1039,23 +1004,13 @@ app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
   res.json({ ok: true, adjusted, skipped });
 });
 
+// 原图查看改成直接跳转腾讯云签名链接，不再经过 Railway 中转，速度更快
 app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
-
-  const hasTokenHeader = !!req.headers['x-admin-token'];
-  if (!hasTokenHeader) {
-    const key = img.preview_key || img.file_key;
-    if (!key) return res.status(404).end();
-    const url = await getCosSignedUrl(key, 3600);
-    res.setHeader('Cache-Control', 'public, max-age=1800');
-    return res.redirect(302, url);
-  }
-
-  const buf = await downloadCosBuffer(img.file_key);
-  res.setHeader('Content-Type', img.mime_type || 'application/octet-stream');
-  res.send(buf);
+  const url = await getCosSignedUrl(img.file_key, 600);
+  res.redirect(url);
 }));
 
 app.put('/api/admin/images/:id/preview', requireAdmin, asyncHandler(async (req, res) => {
@@ -1145,9 +1100,8 @@ app.get('/api/admin/orders/:id/screenshot', requireAdmin, asyncHandler(async (re
   const db = loadDB();
   const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
   if (!order || !order.screenshot_key) return res.status(404).json({ error: '截图不存在' });
-  const url = await getCosSignedUrl(order.screenshot_key, 3600);
-  res.setHeader('Cache-Control', 'public, max-age=1800');
-  res.redirect(302, url);
+  const url = await getCosSignedUrl(order.screenshot_key, 600);
+  res.redirect(url);
 }));
 
 app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
@@ -1222,37 +1176,25 @@ app.get('/api/shop/:shopId/categories/:id/children', (req, res) => {
   })));
 });
 
-app.get('/api/shop/:shopId/categories/:id/images', asyncHandler(async (req, res) => {
+app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
   const db = loadDB();
   const admin = findAdminByShopId(db, req.params.shopId);
   if (!admin) return res.status(404).json({ error: '店铺 ID 不存在' });
   const catId = Number(req.params.id);
   const cat = db.categories.find(c => c.id === catId && c.seller_id === admin.id);
   if (!cat) return res.status(404).json({ error: '分类不存在' });
-
-  const list = db.images
+  res.json(db.images
     .filter(i => i.category_id === catId && i.seller_id === admin.id && i.enabled && !i.claimed && !i.sold)
-    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number));
-
-  const out = await Promise.all(list.map(async i => {
-    let previewUrl = '';
-    const key = i.preview_key || i.file_key;
-    if (key) {
-      try { previewUrl = await getCosSignedUrl(key, 7200); } catch (e) {}
-    }
-    return { id: i.id, number: i.number, preview_url: previewUrl || ('/api/preview/' + i.id), price: i.price || '' };
-  }));
-
-  res.json(out);
-}));
+    .sort((a, b) => (Number(a.sort_order) || a.number) - (Number(b.sort_order) || b.number))
+    .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
+});
 
 app.get('/api/preview/:id', asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
   if (!img || !img.preview_key) return res.status(404).end();
-  const url = await getCosSignedUrl(img.preview_key, 3600);
-  res.setHeader('Cache-Control', 'public, max-age=1800');
-  res.redirect(302, url);
+  const url = await getCosSignedUrl(img.preview_key, 600);
+  res.redirect(url);
 }));
 
 app.post('/api/shop/:shopId/orders', asyncHandler(async (req, res) => {
