@@ -11,7 +11,12 @@ const app = express();
 app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+
+// 优先使用 Railway 已挂载的 /app/data 卷
+const DATA_DIR = fs.existsSync('/app/data')
+  ? '/app/data'
+  : (process.env.DATA_DIR || path.join(__dirname, 'data'));
+
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const DB_BAK_PATH = DB_PATH + '.bak';
 
@@ -243,42 +248,88 @@ function tryReadDB(filePath) {
   }
 }
 
+let dbCache = null;
+let saveTimer = null;
+let saving = false;
+let pendingSave = false;
+let lastBackupTime = 0;
+
 function loadDB() {
+  if (dbCache) return dbCache;
+
   const main = tryReadDB(DB_PATH);
-  if (main) return main;
+  if (main) {
+    dbCache = main;
+    return dbCache;
+  }
 
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
-    return bak;
+    dbCache = bak;
+    return dbCache;
   }
 
   const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
-  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2)); } catch (e) {}
-  return initial;
+  dbCache = initial;
+  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial)); } catch (e) {}
+  return dbCache;
 }
 
-function saveDB(db) {
+function flushDBSync() {
+  if (!dbCache) return;
   try {
-    const json = JSON.stringify(db, null, 2);
-    try {
-      if (fs.existsSync(DB_PATH)) {
-        const current = fs.readFileSync(DB_PATH, 'utf8');
-        if (current && current.trim()) {
-          JSON.parse(current);
-          fs.writeFileSync(DB_BAK_PATH, current);
-        }
-      }
-    } catch (e) {}
-    try {
-      const tmp = DB_PATH + '.tmp';
-      fs.writeFileSync(tmp, json);
-      fs.renameSync(tmp, DB_PATH);
-    } catch (e) {
-      try { fs.writeFileSync(DB_PATH, json); } catch (e2) {}
+    const json = JSON.stringify(dbCache);
+    const tmp = DB_PATH + '.tmp';
+    fs.writeFileSync(tmp, json);
+    fs.renameSync(tmp, DB_PATH);
+    const now = Date.now();
+    if (now - lastBackupTime > 5 * 60 * 1000) {
+      lastBackupTime = now;
+      try { fs.copyFileSync(DB_PATH, DB_BAK_PATH); } catch (e) {}
     }
   } catch (e) {}
 }
+
+async function flushDBAsync() {
+  if (!dbCache) return;
+  if (saving) { pendingSave = true; return; }
+  saving = true;
+  try {
+    do {
+      pendingSave = false;
+      const snapshot = dbCache;
+      try {
+        const json = JSON.stringify(snapshot);
+        const tmp = DB_PATH + '.tmp';
+        await fs.promises.writeFile(tmp, json);
+        await fs.promises.rename(tmp, DB_PATH);
+        const now = Date.now();
+        if (now - lastBackupTime > 5 * 60 * 1000) {
+          lastBackupTime = now;
+          fs.promises.copyFile(DB_PATH, DB_BAK_PATH).catch(() => {});
+        }
+      } catch (e) {
+        try { fs.writeFileSync(DB_PATH, JSON.stringify(snapshot)); } catch (e2) {}
+      }
+    } while (pendingSave);
+  } finally {
+    saving = false;
+  }
+}
+
+function saveDB(db) {
+  dbCache = db;
+  pendingSave = true;
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    flushDBAsync();
+  }, 50);
+}
+
+process.on('SIGTERM', flushDBSync);
+process.on('SIGINT', flushDBSync);
 
 try {
   const db = loadDB();
@@ -462,7 +513,9 @@ app.post('/api/admin/login', asyncHandler(async (req, res) => {
   const password = String(req.body.password || '');
   const db = loadDB();
   const admin = db.admins.find(a => a.username.toLowerCase() === username.toLowerCase());
-  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ error: '用户名或密码错误' });
+  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) {
+    return res.status(401).json({ error: '用户名或密码错误' });
+  }
   const token = issueToken(db, admin.id);
   saveDB(db);
   req.session.adminId = admin.id;
@@ -536,7 +589,6 @@ app.post('/api/admin/presign-upload', requireAdmin, asyncHandler(async (req, res
   res.json({ ok: true, items: results });
 }));
 
-/* ===== 新增：手机直传腾讯云临时密钥 ===== */
 app.post('/api/admin/cos/sts', requireAdmin, asyncHandler(async (req, res) => {
   if (!process.env.COS_BUCKET || !process.env.COS_REGION || !process.env.COS_SECRET_ID || !process.env.COS_SECRET_KEY) {
     return res.status(500).json({ error: 'COS 环境变量未配置' });
@@ -584,7 +636,6 @@ app.post('/api/admin/cos/sts', requireAdmin, asyncHandler(async (req, res) => {
   });
 }));
 
-/* ===== 新增：保存“同时上传”记录 ===== */
 app.post('/api/admin/images/save-direct', requireAdmin, asyncHandler(async (req, res) => {
   const { categoryId, images } = req.body;
   if (!Array.isArray(images) || !images.length) {
@@ -658,7 +709,6 @@ app.post('/api/admin/images/save-direct', requireAdmin, asyncHandler(async (req,
   res.json({ ok: true, images: results });
 }));
 
-/* ===== 新增：保存“分别上传”记录 ===== */
 app.post('/api/admin/images/save-separate-direct', requireAdmin, asyncHandler(async (req, res) => {
   const { categoryId, pairs } = req.body;
   if (!Array.isArray(pairs) || !pairs.length) {
