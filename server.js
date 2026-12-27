@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const COS = require('cos-nodejs-sdk-v5');
+const STS = require('qcloud-cos-sts');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -97,6 +98,15 @@ async function saveDataUrlToCos(dataUrl, prefix) {
   const key = prefix + '/' + crypto.randomUUID() + '.' + ext;
   await uploadToCos(buf, key, 'image/' + (ext === 'jpg' ? 'jpeg' : ext));
   return key;
+}
+
+function getStsCredential(config) {
+  return new Promise((resolve, reject) => {
+    STS.getCredential(config, (err, result) => {
+      if (err) reject(err);
+      else resolve(result);
+    });
+  });
 }
 
 function crc32(buf) {
@@ -524,6 +534,202 @@ app.post('/api/admin/presign-upload', requireAdmin, asyncHandler(async (req, res
     results.push({ key, url });
   }
   res.json({ ok: true, items: results });
+}));
+
+/* ===== 新增：手机直传腾讯云临时密钥 ===== */
+app.post('/api/admin/cos/sts', requireAdmin, asyncHandler(async (req, res) => {
+  if (!process.env.COS_BUCKET || !process.env.COS_REGION || !process.env.COS_SECRET_ID || !process.env.COS_SECRET_KEY) {
+    return res.status(500).json({ error: 'COS 环境变量未配置' });
+  }
+
+  const bucket = process.env.COS_BUCKET;
+  const region = process.env.COS_REGION;
+  const appIdMatch = String(bucket).match(/-(\d+)$/);
+  const appId = appIdMatch ? appIdMatch[1] : '';
+
+  const resource = appId
+    ? `qcs::cos:${region}:uid/${appId}:${bucket}/*`
+    : `qcs::cos:${region}:uid/*:${bucket}/*`;
+
+  const policy = {
+    version: '2.0',
+    statement: [{
+      action: [
+        'name/cos:PutObject',
+        'name/cos:PostObject',
+        'name/cos:InitiateMultipartUpload',
+        'name/cos:ListMultipartUploads',
+        'name/cos:ListParts',
+        'name/cos:UploadPart',
+        'name/cos:CompleteMultipartUpload',
+        'name/cos:AbortMultipartUpload'
+      ],
+      effect: 'allow',
+      resource: [resource]
+    }]
+  };
+
+  const result = await getStsCredential({
+    secretId: process.env.COS_SECRET_ID,
+    secretKey: process.env.COS_SECRET_KEY,
+    durationSeconds: 1800,
+    policy
+  });
+
+  res.json({
+    credentials: result.credentials,
+    bucket,
+    region,
+    expiredTime: result.expiredTime
+  });
+}));
+
+/* ===== 新增：保存“同时上传”记录 ===== */
+app.post('/api/admin/images/save-direct', requireAdmin, asyncHandler(async (req, res) => {
+  const { categoryId, images } = req.body;
+  if (!Array.isArray(images) || !images.length) {
+    return res.status(400).json({ error: '没有可保存的图片' });
+  }
+
+  const catId = Number(categoryId);
+  const sellerId = req.session.adminId;
+  const db = loadDB();
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
+
+  const existing = db.images.filter(i => i.category_id === catId);
+  let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
+  let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
+  let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
+  const results = [];
+
+  for (const it of images) {
+    const fileKey = String(it.fileKey || '');
+    const previewKey = String(it.previewKey || '');
+
+    if (!fileKey.startsWith('uploads/')) {
+      return res.status(400).json({ error: '原图 key 无效' });
+    }
+    if (!previewKey || (!previewKey.startsWith('previews/') && !previewKey.startsWith('uploads/'))) {
+      return res.status(400).json({ error: '预览图 key 无效' });
+    }
+
+    const pwd = (it.password && String(it.password).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
+    const price = it.price === undefined ? '' : String(it.price).trim();
+
+    maxNum++;
+    maxId++;
+    maxSort++;
+
+    const img = {
+      id: maxId,
+      seller_id: sellerId,
+      category_id: catId,
+      number: maxNum,
+      sort_order: maxSort,
+      file_key: fileKey,
+      preview_key: previewKey,
+      watermark_combo_id: it.comboId ? String(it.comboId) : '',
+      temp_watermark: null,
+      price,
+      original_name: String(it.originalName || ''),
+      mime_type: String(it.mimeType || 'application/octet-stream'),
+      password_hash: await bcrypt.hash(pwd, 10),
+      plain_password: pwd,
+      enabled: 0,
+      draft: 1,
+      claimed: 0,
+      sold: 0,
+      created_at: new Date().toISOString()
+    };
+
+    db.images.push(img);
+    results.push({
+      id: img.id,
+      number: img.number,
+      original_name: img.original_name,
+      password: pwd,
+      price
+    });
+  }
+
+  saveDB(db);
+  res.json({ ok: true, images: results });
+}));
+
+/* ===== 新增：保存“分别上传”记录 ===== */
+app.post('/api/admin/images/save-separate-direct', requireAdmin, asyncHandler(async (req, res) => {
+  const { categoryId, pairs } = req.body;
+  if (!Array.isArray(pairs) || !pairs.length) {
+    return res.status(400).json({ error: '没有可保存的图片对' });
+  }
+
+  const catId = Number(categoryId);
+  const sellerId = req.session.adminId;
+  const db = loadDB();
+  const cat = db.categories.find(c => c.id === catId && c.seller_id === sellerId);
+  if (!cat) return res.status(404).json({ error: '分类不存在' });
+  if (!cat.parent_id) return res.status(400).json({ error: '图片只能上传到小分类下' });
+
+  const existing = db.images.filter(i => i.category_id === catId);
+  let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
+  let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
+  let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
+  const results = [];
+
+  for (const p of pairs) {
+    const claimKey = String(p.claimKey || '');
+    const previewKey = String(p.previewKey || '');
+
+    if (!claimKey.startsWith('uploads/')) {
+      return res.status(400).json({ error: '领取原图 key 无效' });
+    }
+    if (!previewKey.startsWith('previews/')) {
+      return res.status(400).json({ error: '展示图 key 无效' });
+    }
+
+    const pwd = (p.password && String(p.password).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
+    const price = p.price === undefined ? '' : String(p.price).trim();
+
+    maxNum++;
+    maxId++;
+    maxSort++;
+
+    const img = {
+      id: maxId,
+      seller_id: sellerId,
+      category_id: catId,
+      number: maxNum,
+      sort_order: maxSort,
+      file_key: claimKey,
+      preview_key: previewKey,
+      watermark_combo_id: '',
+      temp_watermark: null,
+      price,
+      original_name: String(p.claimName || ''),
+      mime_type: String(p.claimMime || 'application/octet-stream'),
+      password_hash: await bcrypt.hash(pwd, 10),
+      plain_password: pwd,
+      enabled: 0,
+      draft: 1,
+      claimed: 0,
+      sold: 0,
+      created_at: new Date().toISOString()
+    };
+
+    db.images.push(img);
+    results.push({
+      id: img.id,
+      number: img.number,
+      original_name: img.original_name,
+      password: pwd,
+      price
+    });
+  }
+
+  saveDB(db);
+  res.json({ ok: true, images: results });
 }));
 
 app.post('/api/admin/images/upload-commit', requireAdmin, asyncHandler(async (req, res) => {
