@@ -11,12 +11,7 @@ const app = express();
 app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
-
-// 优先使用 Railway 已挂载的 /app/data 卷
-const DATA_DIR = fs.existsSync('/app/data')
-  ? '/app/data'
-  : (process.env.DATA_DIR || path.join(__dirname, 'data'));
-
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const DB_BAK_PATH = DB_PATH + '.bak';
 
@@ -248,88 +243,42 @@ function tryReadDB(filePath) {
   }
 }
 
-let dbCache = null;
-let saveTimer = null;
-let saving = false;
-let pendingSave = false;
-let lastBackupTime = 0;
-
 function loadDB() {
-  if (dbCache) return dbCache;
-
   const main = tryReadDB(DB_PATH);
-  if (main) {
-    dbCache = main;
-    return dbCache;
-  }
+  if (main) return main;
 
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
-    dbCache = bak;
-    return dbCache;
+    return bak;
   }
 
   const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
-  dbCache = initial;
-  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial)); } catch (e) {}
-  return dbCache;
-}
-
-function flushDBSync() {
-  if (!dbCache) return;
-  try {
-    const json = JSON.stringify(dbCache);
-    const tmp = DB_PATH + '.tmp';
-    fs.writeFileSync(tmp, json);
-    fs.renameSync(tmp, DB_PATH);
-    const now = Date.now();
-    if (now - lastBackupTime > 5 * 60 * 1000) {
-      lastBackupTime = now;
-      try { fs.copyFileSync(DB_PATH, DB_BAK_PATH); } catch (e) {}
-    }
-  } catch (e) {}
-}
-
-async function flushDBAsync() {
-  if (!dbCache) return;
-  if (saving) { pendingSave = true; return; }
-  saving = true;
-  try {
-    do {
-      pendingSave = false;
-      const snapshot = dbCache;
-      try {
-        const json = JSON.stringify(snapshot);
-        const tmp = DB_PATH + '.tmp';
-        await fs.promises.writeFile(tmp, json);
-        await fs.promises.rename(tmp, DB_PATH);
-        const now = Date.now();
-        if (now - lastBackupTime > 5 * 60 * 1000) {
-          lastBackupTime = now;
-          fs.promises.copyFile(DB_PATH, DB_BAK_PATH).catch(() => {});
-        }
-      } catch (e) {
-        try { fs.writeFileSync(DB_PATH, JSON.stringify(snapshot)); } catch (e2) {}
-      }
-    } while (pendingSave);
-  } finally {
-    saving = false;
-  }
+  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2)); } catch (e) {}
+  return initial;
 }
 
 function saveDB(db) {
-  dbCache = db;
-  pendingSave = true;
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    flushDBAsync();
-  }, 50);
+  try {
+    const json = JSON.stringify(db, null, 2);
+    try {
+      if (fs.existsSync(DB_PATH)) {
+        const current = fs.readFileSync(DB_PATH, 'utf8');
+        if (current && current.trim()) {
+          JSON.parse(current);
+          fs.writeFileSync(DB_BAK_PATH, current);
+        }
+      }
+    } catch (e) {}
+    try {
+      const tmp = DB_PATH + '.tmp';
+      fs.writeFileSync(tmp, json);
+      fs.renameSync(tmp, DB_PATH);
+    } catch (e) {
+      try { fs.writeFileSync(DB_PATH, json); } catch (e2) {}
+    }
+  } catch (e) {}
 }
-
-process.on('SIGTERM', flushDBSync);
-process.on('SIGINT', flushDBSync);
 
 try {
   const db = loadDB();
@@ -513,9 +462,7 @@ app.post('/api/admin/login', asyncHandler(async (req, res) => {
   const password = String(req.body.password || '');
   const db = loadDB();
   const admin = db.admins.find(a => a.username.toLowerCase() === username.toLowerCase());
-  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) {
-    return res.status(401).json({ error: '用户名或密码错误' });
-  }
+  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ error: '用户名或密码错误' });
   const token = issueToken(db, admin.id);
   saveDB(db);
   req.session.adminId = admin.id;
