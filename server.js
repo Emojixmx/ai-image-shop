@@ -70,6 +70,21 @@ async function saveDataUrlToCos(dataUrl, prefix) {
   return key;
 }
 
+async function runLimit(tasks, limit) {
+  const results = new Array(tasks.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, tasks.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const current = nextIndex++;
+      if (current >= tasks.length) break;
+      results[current] = await tasks[current]();
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -614,15 +629,13 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), asyncH
   let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
   let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
   let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
-  const results = [];
 
-  for (let i = 0; i < req.files.length; i++) {
-    const file = req.files[i];
+  const tasks = req.files.map((file, i) => async () => {
     const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
     const price = (priceList[i] !== undefined) ? String(priceList[i]).trim() : '';
-
     const ext = path.extname(file.originalname) || (file.mimetype === 'image/png' ? '.png' : '.jpg');
     const fileKey = 'uploads/' + crypto.randomUUID() + ext;
+
     await uploadToCos(file.buffer, fileKey, file.mimetype);
 
     let previewKey = '';
@@ -630,19 +643,30 @@ app.post('/api/admin/images/upload', requireAdmin, upload.array('files'), asyncH
       try { previewKey = await saveDataUrlToCos(previewList[i], 'previews'); } catch (e) {}
     }
 
+    return {
+      pwd, price, file, fileKey, previewKey,
+      comboId: comboIdList[i] ? String(comboIdList[i]) : ''
+    };
+  });
+
+  const prepared = await runLimit(tasks, 5);
+  const results = [];
+
+  for (const p of prepared) {
     maxNum++; maxId++; maxSort++;
     const img = {
       id: maxId, seller_id: sellerId, category_id: catId, number: maxNum, sort_order: maxSort,
-      file_key: fileKey, preview_key: previewKey,
-      watermark_combo_id: comboIdList[i] ? String(comboIdList[i]) : '',
-      temp_watermark: null, price,
-      original_name: file.originalname, mime_type: file.mimetype,
-      password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
+      file_key: p.fileKey, preview_key: p.previewKey,
+      watermark_combo_id: p.comboId,
+      temp_watermark: null, price: p.price,
+      original_name: p.file.originalname, mime_type: p.file.mimetype,
+      password_hash: await bcrypt.hash(p.pwd, 10), plain_password: p.pwd,
       enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
-    results.push({ id: img.id, number: img.number, original_name: img.originalname, password: pwd, price });
+    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: p.pwd, price: p.price });
   }
+
   saveDB(db);
   res.json({ ok: true, images: results });
 }));
@@ -672,10 +696,9 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
   let maxNum = existing.length ? Math.max(...existing.map(i => i.number)) : 0;
   let maxId = db.images.length ? Math.max(...db.images.map(i => i.id)) : 0;
   let maxSort = existing.length ? Math.max(...existing.map(i => Number(i.sort_order) || 0)) : 0;
-  const results = [];
 
-  for (let i = 0; i < claimFiles.length; i++) {
-    const claim = claimFiles[i], display = displayFiles[i];
+  const tasks = claimFiles.map((claim, i) => async () => {
+    const display = displayFiles[i];
     const pwd = (pwdList[i] && String(pwdList[i]).trim()) || ('p' + Math.random().toString(36).slice(2, 8));
     const price = (priceList[i] !== undefined) ? String(priceList[i]).trim() : '';
 
@@ -685,21 +708,31 @@ app.post('/api/admin/images/upload-separate', requireAdmin, uploadSeparate.field
     const claimKey = 'uploads/' + crypto.randomUUID() + claimExt;
     const previewKey = 'previews/' + crypto.randomUUID() + displayExt;
 
-    await uploadToCos(claim.buffer, claimKey, claim.mimetype);
-    await uploadToCos(display.buffer, previewKey, display.mimetype);
+    await Promise.all([
+      uploadToCos(claim.buffer, claimKey, claim.mimetype),
+      uploadToCos(display.buffer, previewKey, display.mimetype)
+    ]);
 
+    return { pwd, price, claim, claimKey, previewKey };
+  });
+
+  const prepared = await runLimit(tasks, 5);
+  const results = [];
+
+  for (const p of prepared) {
     maxNum++; maxId++; maxSort++;
     const img = {
       id: maxId, seller_id: sellerId, category_id: catId, number: maxNum, sort_order: maxSort,
-      file_key: claimKey, preview_key: previewKey,
-      watermark_combo_id: '', temp_watermark: null, price,
-      original_name: claim.originalname, mime_type: claim.mimetype,
-      password_hash: await bcrypt.hash(pwd, 10), plain_password: pwd,
+      file_key: p.claimKey, preview_key: p.previewKey,
+      watermark_combo_id: '', temp_watermark: null, price: p.price,
+      original_name: p.claim.originalname, mime_type: p.claim.mimetype,
+      password_hash: await bcrypt.hash(p.pwd, 10), plain_password: p.pwd,
       enabled: 0, draft: 1, claimed: 0, sold: 0, created_at: new Date().toISOString()
     };
     db.images.push(img);
-    results.push({ id: img.id, number: img.number, original_name: img.originalname, password: pwd, price });
+    results.push({ id: img.id, number: img.number, original_name: img.original_name, password: p.pwd, price: p.price });
   }
+
   saveDB(db);
   res.json({ ok: true, images: results });
 }));
@@ -1192,13 +1225,13 @@ app.post('/api/shop/:shopId/batch-download', asyncHandler(async (req, res) => {
     }
   }
 
-  const files = [];
-  for (const t of unique) {
+  const fileTasks = unique.map(t => async () => {
     const buf = await downloadCosBuffer(t.img.file_key);
     const ext = path.extname(t.img.original_name) || '';
-    files.push({ name: `图片-${t.img.number}${ext}`, data: buf });
-  }
+    return { name: `图片-${t.img.number}${ext}`, data: buf };
+  });
 
+  const files = await runLimit(fileTasks, 5);
   const zipBuf = createZip(files);
 
   let maxClaimId = db.claims.length ? Math.max(...db.claims.map(c => c.id)) : 0;
