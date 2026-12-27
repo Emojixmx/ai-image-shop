@@ -48,8 +48,19 @@ function downloadCosBuffer(key) {
   });
 }
 
-function getCosSignedUrl(key, expires = 300) {
-  return new Promise((resolve, reject) => {
+const signedUrlCache = new Map();
+const signedUrlPending = new Map();
+
+function getCosSignedUrl(key, expires = 600) {
+  const now = Date.now();
+  const hit = signedUrlCache.get(key);
+  if (hit && hit.expiresAt > now + 30000) {
+    return Promise.resolve(hit.url);
+  }
+  if (signedUrlPending.has(key)) {
+    return signedUrlPending.get(key);
+  }
+  const p = new Promise((resolve, reject) => {
     cos.getObjectUrl({
       Bucket: process.env.COS_BUCKET,
       Region: process.env.COS_REGION,
@@ -57,10 +68,21 @@ function getCosSignedUrl(key, expires = 300) {
       Sign: true,
       Expires: expires
     }, (err, data) => {
-      if (err) reject(err);
-      else resolve(String(data.Url).replace(/^http:\/\//i, 'https://'));
+      signedUrlPending.delete(key);
+      if (err) return reject(err);
+      const url = String(data.Url).replace(/^http:\/\//i, 'https://');
+      signedUrlCache.set(key, { url, expiresAt: Date.now() + Math.max(60, expires - 60) * 1000 });
+      if (signedUrlCache.size > 3000) {
+        const t = Date.now();
+        for (const [k, v] of signedUrlCache) {
+          if (v.expiresAt <= t) signedUrlCache.delete(k);
+        }
+      }
+      resolve(url);
     });
   });
+  signedUrlPending.set(key, p);
+  return p;
 }
 
 function getPresignedPutUrl(key, expires = 1800) {
@@ -232,6 +254,8 @@ function normalizeDB(db) {
   return db;
 }
 
+let cachedDB = null;
+
 function tryReadDB(filePath) {
   if (!fs.existsSync(filePath)) return null;
   try {
@@ -244,21 +268,25 @@ function tryReadDB(filePath) {
 }
 
 function loadDB() {
+  if (cachedDB) return cachedDB;
   const main = tryReadDB(DB_PATH);
-  if (main) return main;
+  if (main) { cachedDB = main; return cachedDB; }
 
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
-    return bak;
+    cachedDB = bak;
+    return cachedDB;
   }
 
   const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
   try { fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2)); } catch (e) {}
-  return initial;
+  cachedDB = initial;
+  return cachedDB;
 }
 
 function saveDB(db) {
+  cachedDB = db;
   try {
     const json = JSON.stringify(db, null, 2);
     try {
@@ -536,7 +564,6 @@ app.post('/api/admin/presign-upload', requireAdmin, asyncHandler(async (req, res
   res.json({ ok: true, items: results });
 }));
 
-/* ===== 新增：手机直传腾讯云临时密钥 ===== */
 app.post('/api/admin/cos/sts', requireAdmin, asyncHandler(async (req, res) => {
   if (!process.env.COS_BUCKET || !process.env.COS_REGION || !process.env.COS_SECRET_ID || !process.env.COS_SECRET_KEY) {
     return res.status(500).json({ error: 'COS 环境变量未配置' });
@@ -584,7 +611,6 @@ app.post('/api/admin/cos/sts', requireAdmin, asyncHandler(async (req, res) => {
   });
 }));
 
-/* ===== 新增：保存“同时上传”记录 ===== */
 app.post('/api/admin/images/save-direct', requireAdmin, asyncHandler(async (req, res) => {
   const { categoryId, images } = req.body;
   if (!Array.isArray(images) || !images.length) {
@@ -658,7 +684,6 @@ app.post('/api/admin/images/save-direct', requireAdmin, asyncHandler(async (req,
   res.json({ ok: true, images: results });
 }));
 
-/* ===== 新增：保存“分别上传”记录 ===== */
 app.post('/api/admin/images/save-separate-direct', requireAdmin, asyncHandler(async (req, res) => {
   const { categoryId, pairs } = req.body;
   if (!Array.isArray(pairs) || !pairs.length) {
@@ -784,7 +809,8 @@ app.get('/api/watermark/:file', asyncHandler(async (req, res) => {
   const file = req.params.file;
   if (!file || path.basename(file) !== file) return res.status(400).end();
   const url = await getCosSignedUrl('watermarks/' + file, 600);
-  res.redirect(url);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.redirect(302, url);
 }));
 
 app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
@@ -1000,6 +1026,16 @@ app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res)
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
+
+  const hasTokenHeader = !!req.headers['x-admin-token'];
+  if (!hasTokenHeader) {
+    const key = img.preview_key || img.file_key;
+    if (!key) return res.status(404).end();
+    const url = await getCosSignedUrl(key, 600);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.redirect(302, url);
+  }
+
   const buf = await downloadCosBuffer(img.file_key);
   res.setHeader('Content-Type', img.mime_type || 'application/octet-stream');
   res.send(buf);
@@ -1093,7 +1129,8 @@ app.get('/api/admin/orders/:id/screenshot', requireAdmin, asyncHandler(async (re
   const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
   if (!order || !order.screenshot_key) return res.status(404).json({ error: '截图不存在' });
   const url = await getCosSignedUrl(order.screenshot_key, 600);
-  res.redirect(url);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.redirect(302, url);
 }));
 
 app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
@@ -1186,7 +1223,8 @@ app.get('/api/preview/:id', asyncHandler(async (req, res) => {
   const img = db.images.find(i => i.id === Number(req.params.id));
   if (!img || !img.preview_key) return res.status(404).end();
   const url = await getCosSignedUrl(img.preview_key, 600);
-  res.redirect(url);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.redirect(302, url);
 }));
 
 app.post('/api/shop/:shopId/orders', asyncHandler(async (req, res) => {
