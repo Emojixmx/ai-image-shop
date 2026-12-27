@@ -4,8 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>卖家后台</title>
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5@1.5.0/dist/cos-js-sdk-v5.min.js"></script>
+<script>
+(function(){
+  var urls = [
+    'https://cdn.staticfile.net/Sortable/1.15.2/Sortable.min.js',
+    'https://cdn.bootcdn.net/ajax/libs/Sortable/1.15.2/Sortable.min.js',
+    'https://unpkg.com/sortablejs@1.15.2/Sortable.min.js',
+    'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js'
+  ];
+  var i = 0;
+  function load(){
+    if (window.Sortable) return;
+    if (i >= urls.length) return;
+    var s = document.createElement('script');
+    s.src = urls[i++];
+    s.onload = function(){ if (!window.Sortable) load(); };
+    s.onerror = load;
+    document.head.appendChild(s);
+  }
+  load();
+})();
+(function(){
+  var urls = [
+    'https://unpkg.com/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js',
+    'https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js',
+    'https://fastly.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js',
+    'https://gcore.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js',
+    'https://testingcf.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js'
+  ];
+  var i = 0;
+  window.__cosPromise = new Promise(function(resolve){
+    function load(){
+      if (window.COS) { resolve(true); return; }
+      if (i >= urls.length) { resolve(false); return; }
+      var s = document.createElement('script');
+      s.src = urls[i++];
+      s.onload = function(){ if (window.COS) resolve(true); else load(); };
+      s.onerror = load;
+      document.head.appendChild(s);
+    }
+    load();
+  });
+})();
+</script>
 <style>
 :root{--cream-bg:#FAF6EF;--paper:#FFFDF9;--cream-soft:#F5EEE4;--cream-line:#E9E0D4;--ink:#242424;--muted:#707070;--dark:#2C2C2C;--soft:#F1EBE2;}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -468,6 +509,7 @@ const BLEND_MODES=[{value:'source-over',label:'正常'},{value:'multiply',label:
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function formatPrice(p){if(p===undefined||p===null||String(p).trim()==='')return'未定价';const s=String(p).trim();return/[¥￥元]/.test(s)?s:'¥'+s}
 function randomPwd(){const chars='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<6;i++)s+=chars[Math.floor(Math.random()*chars.length)];return s}
+function uuid(){if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();return'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){const r=Math.random()*16|0,v=c==='x'?r:(r&0x3|0x8);return v.toString(16)})}
 function adminHeaders(extra={}){return{...extra,...(adminToken?{'X-Admin-Token':adminToken}:{})}}
 async function api(url,opts={}){const headers=adminHeaders({'Content-Type':'application/json',...(opts.headers||{})});const r=await fetch(url,{...opts,headers});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'请求失败');return data}
 function copyText(text,btn,onDone){const done=()=>{const old=btn.textContent;btn.textContent='已复制';setTimeout(()=>btn.textContent=old,1200);if(typeof onDone==='function')onDone()};if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,btn,done));else fallbackCopy(text,btn,done)}
@@ -569,7 +611,7 @@ function putCosFile(cos, bucket, region, key, body, contentType) {
 
 async function uploadRawToCos(cos, bucket, region, file) {
   const ext = (file.name.match(/\.[^.]+$/) || [''])[0] || (file.type === 'image/png' ? '.png' : '.jpg');
-  const key = 'uploads/' + crypto.randomUUID() + ext;
+  const key = 'uploads/' + uuid() + ext;
   await putCosFile(cos, bucket, region, key, file, file.type);
   return { key, name: file.name, type: file.type };
 }
@@ -577,12 +619,18 @@ async function uploadRawToCos(cos, bucket, region, file) {
 async function uploadDataUrlToCos(cos, bucket, region, dataUrl, prefix) {
   const blob = dataURLtoBlob(dataUrl);
   const ext = blob.type === 'image/png' ? '.png' : '.jpg';
-  const key = prefix + '/' + crypto.randomUUID() + ext;
+  const key = prefix + '/' + uuid() + ext;
   await putCosFile(cos, bucket, region, key, blob, blob.type);
   return key;
 }
 
 async function initCosForUpload() {
+  if (!window.COS && window.__cosPromise) {
+    await window.__cosPromise;
+  }
+  if (!window.COS) {
+    throw new Error('COS 上传组件加载失败，请刷新页面后重试');
+  }
   const sts = await getCosSts();
   const cos = new COS({
     SecretId: sts.credentials.tmpSecretId,
@@ -645,7 +693,7 @@ async function uploadSeparateOneBatchDirect(batchPairs, onStatus) {
     const claimRes = await uploadRawToCos(cos, bucket, region, p.claimFile);
 
     const ext = (p.displayFile.name.match(/\.[^.]+$/) || [''])[0] || (p.displayFile.type === 'image/png' ? '.png' : '.jpg');
-    const previewKey = 'previews/' + crypto.randomUUID() + ext;
+    const previewKey = 'previews/' + uuid() + ext;
     await putCosFile(cos, bucket, region, previewKey, p.displayFile, p.displayFile.type);
 
     pairs.push({
