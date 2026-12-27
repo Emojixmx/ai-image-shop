@@ -11,7 +11,12 @@ const app = express();
 app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+
+// 优先使用 Railway 已挂载的 /app/data 卷，保住原有账号和数据
+const DATA_DIR = fs.existsSync('/app/data')
+  ? '/app/data'
+  : (process.env.DATA_DIR || path.join(__dirname, 'data'));
+
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const DB_BAK_PATH = DB_PATH + '.bak';
 
@@ -48,7 +53,7 @@ function downloadCosBuffer(key) {
   });
 }
 
-function getCosSignedUrl(key, expires = 300) {
+function getCosSignedUrl(key, expires = 600) {
   return new Promise((resolve, reject) => {
     cos.getObjectUrl({
       Bucket: process.env.COS_BUCKET,
@@ -243,42 +248,88 @@ function tryReadDB(filePath) {
   }
 }
 
+let dbCache = null;
+let saveTimer = null;
+let saving = false;
+let pendingSave = false;
+let lastBackupTime = 0;
+
 function loadDB() {
+  if (dbCache) return dbCache;
+
   const main = tryReadDB(DB_PATH);
-  if (main) return main;
+  if (main) {
+    dbCache = main;
+    return dbCache;
+  }
 
   const bak = tryReadDB(DB_BAK_PATH);
   if (bak) {
     try { fs.copyFileSync(DB_BAK_PATH, DB_PATH); } catch (e) {}
-    return bak;
+    dbCache = bak;
+    return dbCache;
   }
 
   const initial = normalizeDB({ admins: [], categories: [], images: [], orders: [], tokens: [], claims: [] });
-  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2)); } catch (e) {}
-  return initial;
+  dbCache = initial;
+  try { fs.writeFileSync(DB_PATH, JSON.stringify(initial)); } catch (e) {}
+  return dbCache;
 }
 
-function saveDB(db) {
+function flushDBSync() {
+  if (!dbCache) return;
   try {
-    const json = JSON.stringify(db, null, 2);
-    try {
-      if (fs.existsSync(DB_PATH)) {
-        const current = fs.readFileSync(DB_PATH, 'utf8');
-        if (current && current.trim()) {
-          JSON.parse(current);
-          fs.writeFileSync(DB_BAK_PATH, current);
-        }
-      }
-    } catch (e) {}
-    try {
-      const tmp = DB_PATH + '.tmp';
-      fs.writeFileSync(tmp, json);
-      fs.renameSync(tmp, DB_PATH);
-    } catch (e) {
-      try { fs.writeFileSync(DB_PATH, json); } catch (e2) {}
+    const json = JSON.stringify(dbCache);
+    const tmp = DB_PATH + '.tmp';
+    fs.writeFileSync(tmp, json);
+    fs.renameSync(tmp, DB_PATH);
+    const now = Date.now();
+    if (now - lastBackupTime > 5 * 60 * 1000) {
+      lastBackupTime = now;
+      try { fs.copyFileSync(DB_PATH, DB_BAK_PATH); } catch (e) {}
     }
   } catch (e) {}
 }
+
+async function flushDBAsync() {
+  if (!dbCache) return;
+  if (saving) { pendingSave = true; return; }
+  saving = true;
+  try {
+    do {
+      pendingSave = false;
+      const snapshot = dbCache;
+      try {
+        const json = JSON.stringify(snapshot);
+        const tmp = DB_PATH + '.tmp';
+        await fs.promises.writeFile(tmp, json);
+        await fs.promises.rename(tmp, DB_PATH);
+        const now = Date.now();
+        if (now - lastBackupTime > 5 * 60 * 1000) {
+          lastBackupTime = now;
+          fs.promises.copyFile(DB_PATH, DB_BAK_PATH).catch(() => {});
+        }
+      } catch (e) {
+        try { fs.writeFileSync(DB_PATH, JSON.stringify(snapshot)); } catch (e2) {}
+      }
+    } while (pendingSave);
+  } finally {
+    saving = false;
+  }
+}
+
+function saveDB(db) {
+  dbCache = db;
+  pendingSave = true;
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    flushDBAsync();
+  }, 80);
+}
+
+process.on('SIGTERM', flushDBSync);
+process.on('SIGINT', flushDBSync);
 
 try {
   const db = loadDB();
@@ -434,6 +485,17 @@ function buildOrderItemsForAdmin(db, o, sellerId) {
   });
 }
 
+app.get('/api/health', (req, res) => {
+  const db = loadDB();
+  res.json({
+    ok: true,
+    dataDir: DATA_DIR,
+    admins: db.admins.length,
+    categories: db.categories.length,
+    images: db.images.length
+  });
+});
+
 app.post('/api/admin/register', asyncHandler(async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
@@ -462,7 +524,9 @@ app.post('/api/admin/login', asyncHandler(async (req, res) => {
   const password = String(req.body.password || '');
   const db = loadDB();
   const admin = db.admins.find(a => a.username.toLowerCase() === username.toLowerCase());
-  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ error: '用户名或密码错误' });
+  if (!admin || !(await bcrypt.compare(password, admin.password_hash))) {
+    return res.status(401).json({ error: '用户名或密码错误' });
+  }
   const token = issueToken(db, admin.id);
   saveDB(db);
   req.session.adminId = admin.id;
@@ -781,7 +845,7 @@ app.get('/api/watermark/:file', asyncHandler(async (req, res) => {
   const file = req.params.file;
   if (!file || path.basename(file) !== file) return res.status(400).end();
   const url = await getCosSignedUrl('watermarks/' + file, 600);
-  res.redirect(url);
+  res.redirect(302, url);
 }));
 
 app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
@@ -993,12 +1057,20 @@ app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
   res.json({ ok: true, adjusted, skipped });
 });
 
+// 列表查看原图可带 ?redirect=1 直接跳腾讯云，不占 Railway 带宽
+// 编辑水印时不带 redirect，走后端中转拿到同源 Blob，避免 canvas 跨域污染
 app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
   if (!img) return res.status(404).json({ error: '图片不存在' });
+  if (req.query.redirect === '1') {
+    const url = await getCosSignedUrl(img.file_key, 600);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.redirect(302, url);
+  }
   const buf = await downloadCosBuffer(img.file_key);
   res.setHeader('Content-Type', img.mime_type || 'application/octet-stream');
+  res.setHeader('Cache-Control', 'private, max-age=300');
   res.send(buf);
 }));
 
@@ -1090,7 +1162,7 @@ app.get('/api/admin/orders/:id/screenshot', requireAdmin, asyncHandler(async (re
   const order = db.orders.find(o => o.id === Number(req.params.id) && o.seller_id === req.session.adminId);
   if (!order || !order.screenshot_key) return res.status(404).json({ error: '截图不存在' });
   const url = await getCosSignedUrl(order.screenshot_key, 600);
-  res.redirect(url);
+  res.redirect(302, url);
 }));
 
 app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
@@ -1178,12 +1250,21 @@ app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
     .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
 });
 
+// 默认 302 直接跳腾讯云，避免 Railway 中转
+// ?blob=1 时走中转返回同源数据，给编辑水印画 canvas 用
 app.get('/api/preview/:id', asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
   if (!img || !img.preview_key) return res.status(404).end();
+  if (req.query.blob === '1') {
+    const buf = await downloadCosBuffer(img.preview_key);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(buf);
+  }
   const url = await getCosSignedUrl(img.preview_key, 600);
-  res.redirect(url);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.redirect(302, url);
 }));
 
 app.post('/api/shop/:shopId/orders', asyncHandler(async (req, res) => {
