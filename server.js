@@ -1,4 +1,4 @@
-const express = require('express');
+ const express = require('express');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
@@ -838,20 +838,32 @@ app.post('/api/admin/watermarks/upload', requireAdmin, asyncHandler(async (req, 
   const { dataUrl } = req.body;
   const key = await saveDataUrlToCos(dataUrl, 'watermarks');
   if (!key) return res.status(400).json({ error: '水印图片无效' });
-  res.json({ ok: true, url: '/api/watermark/' + path.basename(key) });
+  res.json({ ok: true, url: '/api/watermark/' + path.basename(key) + '?v=2' });
 }));
 
+// 关键修复：水印图片改为同源直接返回，不再跳转腾讯云，避免画布跨域被污染
 app.get('/api/watermark/:file', asyncHandler(async (req, res) => {
   const file = req.params.file;
   if (!file || path.basename(file) !== file) return res.status(400).end();
-  const url = await getCosSignedUrl('watermarks/' + file, 600);
-  res.redirect(302, url);
+  const buf = await downloadCosBuffer('watermarks/' + file);
+  const ext = path.extname(file).toLowerCase();
+  const mime = ext === '.png' ? 'image/png' : (ext === '.webp' ? 'image/webp' : 'image/jpeg');
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(buf);
 }));
 
 app.get('/api/admin/watermarks', requireAdmin, (req, res) => {
   const db = loadDB();
   const admin = db.admins.find(a => a.id === req.session.adminId);
-  res.json({ watermarks: admin.watermarks || [], combos: admin.watermark_combos || [] });
+  const watermarks = (admin.watermarks || []).map(w => {
+    let url = w.url || '';
+    if (url.startsWith('/api/watermark/') && !url.includes('?')) {
+      url += '?v=2';
+    }
+    return Object.assign({}, w, { url });
+  });
+  res.json({ watermarks, combos: admin.watermark_combos || [] });
 });
 
 app.put('/api/admin/watermarks', requireAdmin, asyncHandler(async (req, res) => {
@@ -869,7 +881,7 @@ app.put('/api/admin/watermarks', requireAdmin, asyncHandler(async (req, res) => 
     } else if (wm.dataUrl) {
       const key = await saveDataUrlToCos(wm.dataUrl, 'watermarks');
       if (!key) return res.status(400).json({ error: '水印图片无效' });
-      item.url = '/api/watermark/' + path.basename(key);
+      item.url = '/api/watermark/' + path.basename(key) + '?v=2';
     }
     cleanedWatermarks.push(item);
   }
@@ -1057,8 +1069,6 @@ app.put('/api/admin/categories/:id/price-adjust', requireAdmin, (req, res) => {
   res.json({ ok: true, adjusted, skipped });
 });
 
-// 列表查看原图可带 ?redirect=1 直接跳腾讯云，不占 Railway 带宽
-// 编辑水印时不带 redirect，走后端中转拿到同源 Blob，避免 canvas 跨域污染
 app.get('/api/admin/images/:id/raw', requireAdmin, asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id) && i.seller_id === req.session.adminId);
@@ -1250,8 +1260,6 @@ app.get('/api/shop/:shopId/categories/:id/images', (req, res) => {
     .map(i => ({ id: i.id, number: i.number, preview_url: '/api/preview/' + i.id, price: i.price || '' })));
 });
 
-// 默认 302 直接跳腾讯云，避免 Railway 中转
-// ?blob=1 时走中转返回同源数据，给编辑水印画 canvas 用
 app.get('/api/preview/:id', asyncHandler(async (req, res) => {
   const db = loadDB();
   const img = db.images.find(i => i.id === Number(req.params.id));
@@ -1259,7 +1267,7 @@ app.get('/api/preview/:id', asyncHandler(async (req, res) => {
   if (req.query.blob === '1') {
     const buf = await downloadCosBuffer(img.preview_key);
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('Cache-Control', 'no-store');
     return res.send(buf);
   }
   const url = await getCosSignedUrl(img.preview_key, 600);
